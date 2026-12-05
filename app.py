@@ -29,8 +29,9 @@ from xml.sax.saxutils import escape
 
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.3"
 MODEL_NAME = "gemini-4-hydrogen"
+FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
 try:
     GENAI_SDK_VERSION = version("google-genai")
 except PackageNotFoundError:
@@ -199,11 +200,63 @@ RESPONSE_SCHEMA = {
 }
 
 
+def _is_service_unavailable(exc: Exception) -> bool:
+    """Detect provider-side 503/capacity errors without masking other failures."""
+    parts = [str(exc), type(exc).__name__]
+    for attr in ("code", "status_code", "status"):
+        value = getattr(exc, attr, None)
+        if value is not None:
+            parts.append(str(value))
+    response = getattr(exc, "response", None)
+    if response is not None:
+        status = getattr(response, "status_code", None)
+        if status is not None:
+            parts.append(str(status))
+    message = " ".join(parts).lower()
+    return (
+        "503" in message
+        or "service_unavailable" in message
+        or "service unavailable" in message
+        or "currently experiencing high demand" in message
+    )
+
+
+def _request_analysis(
+    client,
+    model_name: str,
+    interaction_input: list[dict[str, str]],
+    *,
+    use_medium_thinking: bool,
+) -> dict[str, Any]:
+    """Send one multimodal structured-output request to a selected Gemini model."""
+    request_kwargs: dict[str, Any] = {
+        "model": model_name,
+        "input": interaction_input,
+        "system_instruction": SYSTEM_PROMPT,
+        "response_format": {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": RESPONSE_SCHEMA,
+        },
+        "timeout": 180,
+        "store": False,
+    }
+    if use_medium_thinking:
+        request_kwargs["generation_config"] = {"thinking_level": "medium"}
+
+    interaction = client.interactions.create(**request_kwargs)
+    response_text = getattr(interaction, "output_text", None)
+    if not response_text:
+        raise ValueError("A IA retornou uma resposta vazia. Tente novamente.")
+    return parse_json_response(response_text)
+
+
 def analyze_with_gemini(
     api_key: str,
     photos: list[tuple[str, bytes, str]],
     details: dict[str, str],
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], str]:
+    """Try the primary model; fall back only when Hydrogen is overloaded (HTTP 503)."""
     client = genai.Client(api_key=api_key)
     description = "\n".join(f"- {key}: {value or 'Não informado'}" for key, value in details.items())
     user_prompt = (
@@ -220,23 +273,36 @@ def analyze_with_gemini(
             "mime_type": mime_type,
         })
 
-    interaction = client.interactions.create(
-        model=MODEL_NAME,
-        input=interaction_input,
-        system_instruction=SYSTEM_PROMPT,
-        response_format={
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": RESPONSE_SCHEMA,
-        },
-        # Evita a retenção da interação nos servidores da API.
-        # Isso não altera as condições de uso de dados da modalidade gratuita.
-        store=False,
-    )
-    response_text = getattr(interaction, "output_text", None)
-    if not response_text:
-        raise ValueError("A IA retornou uma resposta vazia. Tente novamente.")
-    return parse_json_response(response_text)
+    try:
+        result = _request_analysis(
+            client,
+            MODEL_NAME,
+            interaction_input,
+            use_medium_thinking=True,
+        )
+        return result, MODEL_NAME
+    except Exception as exc:
+        if not _is_service_unavailable(exc):
+            raise
+
+        # The SDK applies its configured retry policy to transient server errors.
+        # If Hydrogen remains unavailable, use a lighter multimodal model as a fallback.
+        try:
+            result = _request_analysis(
+                client,
+                FALLBACK_MODEL_NAME,
+                interaction_input,
+                use_medium_thinking=False,
+            )
+            return result, FALLBACK_MODEL_NAME
+        except Exception as fallback_exc:
+            if _is_service_unavailable(fallback_exc):
+                raise RuntimeError(
+                    "O Gemini 4 Hydrogen e o modelo alternativo Gemini 3.5 Flash-Lite "
+                    "estão temporariamente indisponíveis (HTTP 503). Nenhuma análise "
+                    "foi gerada. Aguarde alguns minutos e tente novamente."
+                ) from fallback_exc
+            raise
 
 
 # -----------------------------
@@ -272,7 +338,7 @@ def build_pdf(record: dict[str, Any]) -> bytes:
 
     meta = record["details"]
     meta_rows = [
-        ["Data da análise", record["created_at"], "Modelo de IA", MODEL_NAME],
+        ["Data da análise", record["created_at"], "Modelo de IA", record.get("model_name", MODEL_NAME)],
         ["Tipo de edificação", meta.get("Tipo de edificação", "Não informado"), "Elemento", meta.get("Elemento afetado", "Não informado")],
         ["Idade aproximada", meta.get("Idade da edificação", "Não informado"), "Município/UF", meta.get("Município/UF", "Não informado")],
     ]
@@ -346,7 +412,7 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     ))
     story.append(Paragraph(
         f"Gerado em {record['created_at']} pelo {APP_NAME} v{APP_VERSION}. "
-        f"Modelo: {MODEL_NAME}. SDK google-genai: {GENAI_SDK_VERSION}.",
+        f"Modelo: {record.get('model_name', MODEL_NAME)}. SDK google-genai: {GENAI_SDK_VERSION}.",
         styles["Italic"],
     ))
 
@@ -398,7 +464,7 @@ def render_result(record: dict[str, Any], show_pdf: bool = True):
         "Indeterminada": "secondary",
     }
     st.markdown("### Resultado da análise")
-    st.caption(f"Análise realizada em {record['created_at']} • Modelo: {MODEL_NAME}")
+    st.caption(f"Análise realizada em {record['created_at']} • Modelo: {record.get('model_name', MODEL_NAME)}")
     st.markdown(f"**Manifestação observada:** {result.get('manifestacao_observada', 'Não informada')}")
     label = f"Prioridade de investigação: {priority}"
     if priority == "Imediata":
@@ -440,7 +506,7 @@ def render_result(record: dict[str, Any], show_pdf: bool = True):
             data=pdf,
             file_name=f"PatologiaIA_relatorio_{record['id']}.pdf",
             mime="application/pdf",
-            use_container_width=False,
+            width="content",
             key=f"download_{record['id']}",
         )
 
@@ -463,7 +529,7 @@ with st.sidebar:
     )
     st.divider()
     st.markdown("**Modelo de IA**")
-    st.caption(MODEL_NAME)
+    st.caption(f"Principal: {MODEL_NAME} • Alternativo: {FALLBACK_MODEL_NAME}")
     st.markdown("**Privacidade**")
     st.caption("As análises são processadas pela API Gemini. Não envie imagens identificáveis, sigilosas ou de terceiros sem autorização.")
     st.divider()
@@ -479,7 +545,7 @@ if page == "Visão geral":
     with col1:
         st.markdown(f'<div class="metric-card"><div class="metric-label">Avaliações nesta sessão</div><div class="metric-value">{len(st.session_state.analyses)}</div></div>', unsafe_allow_html=True)
     with col2:
-        st.markdown('<div class="metric-card"><div class="metric-label">Modelo multimodal</div><div class="metric-value">Gemini Flash</div></div>', unsafe_allow_html=True)
+        st.markdown('<div class="metric-card"><div class="metric-label">Modelo multimodal</div><div class="metric-value">Gemini 4 Hydrogen</div></div>', unsafe_allow_html=True)
     with col3:
         st.markdown('<div class="metric-card"><div class="metric-label">Relatórios</div><div class="metric-value">PDF</div></div>', unsafe_allow_html=True)
 
@@ -541,7 +607,7 @@ elif page == "Nova avaliação":
                 preview_cols = st.columns(min(len(uploads), 3))
                 for idx, upload in enumerate(uploads):
                     with preview_cols[idx % len(preview_cols)]:
-                        st.image(upload, caption=upload.name, use_container_width=True)
+                        st.image(upload, caption=upload.name, width="stretch")
 
     st.markdown("#### 3. Confirmação e análise")
     st.markdown(
@@ -551,7 +617,7 @@ elif page == "Nova avaliação":
     privacy_ok = st.checkbox("Li o aviso e confirmo que tenho autorização para enviar estas imagens e informações.")
     st.caption("A análise é preliminar. Não será emitida conclusão sobre segurança estrutural nem indicação de reparo definitivo.")
 
-    if st.button("🔎 Analisar manifestação com IA", type="primary", use_container_width=True):
+    if st.button("🔎 Analisar manifestação com IA", type="primary", width="stretch"):
         if not uploads:
             st.error("Envie pelo menos uma fotografia para iniciar a análise.")
         elif len(uploads) > MAX_IMAGES:
@@ -578,22 +644,24 @@ elif page == "Nova avaliação":
                     "Descrição do usuário": description,
                 }
                 with st.spinner("Analisando as imagens e organizando hipóteses. Isso pode levar alguns instantes..."):
-                    result = analyze_with_gemini(api_key, prepared_photos, details)
+                    result, model_used = analyze_with_gemini(api_key, prepared_photos, details)
                 record = {
                     "id": datetime.now().strftime("%Y%m%d_%H%M%S"),
                     "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
                     "details": details,
                     "result": result,
                     "photos": stored_photos,
-                    "model_name": MODEL_NAME,
+                    "model_name": model_used,
                     "sdk_version": GENAI_SDK_VERSION,
                 }
                 st.session_state.analyses.insert(0, record)
                 st.success("Análise concluída. Confira os resultados e suas limitações.")
+                if model_used == FALLBACK_MODEL_NAME:
+                    st.warning("O Gemini 4 Hydrogen estava temporariamente indisponível. Esta análise foi concluída pelo modelo alternativo Gemini 3.5 Flash-Lite, que também aceita imagens, mas pode produzir uma análise menos aprofundada. O relatório identifica o modelo efetivamente utilizado.")
                 render_result(record)
             except Exception as exc:
                 st.error(f"Não foi possível concluir a análise: {exc}")
-                st.caption("Verifique a chave da API, a conexão, o limite gratuito do modelo e o formato/tamanho das imagens. Nenhum resultado foi inventado ou gerado como substituto.")
+                st.caption("Se o erro for HTTP 503, o serviço Gemini está temporariamente sobrecarregado; aguarde alguns minutos e tente novamente. Para outros erros, confira a chave da API, a conexão e o formato/tamanho das imagens. Nenhum resultado foi inventado ou gerado como substituto.")
 
 elif page == "Histórico":
     render_hero(
@@ -615,4 +683,4 @@ elif page == "Histórico":
 
 
 with st.sidebar:
-    st.caption(f"PatologiaIA v{APP_VERSION} • Modelo: {MODEL_NAME} • google-genai: {GENAI_SDK_VERSION}")
+    st.caption(f"PatologiaIA v{APP_VERSION} • Modelo principal: {MODEL_NAME} • Alternativo: {FALLBACK_MODEL_NAME} • google-genai: {GENAI_SDK_VERSION}")
