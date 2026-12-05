@@ -1,0 +1,618 @@
+from __future__ import annotations
+
+import base64
+import io
+import json
+import re
+from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any
+
+import streamlit as st
+from PIL import Image
+from google import genai
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import cm
+from reportlab.platypus import (
+    Image as RLImage,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+from xml.sax.saxutils import escape
+
+
+APP_NAME = "PatologiaIA"
+APP_VERSION = "0.1.1"
+MODEL_NAME = "gemini-4-hydrogen"
+try:
+    GENAI_SDK_VERSION = version("google-genai")
+except PackageNotFoundError:
+    GENAI_SDK_VERSION = "não identificada"
+MAX_IMAGES = 5
+MAX_IMAGE_MB = 8
+
+st.set_page_config(
+    page_title=f"{APP_NAME} | Diagnóstico preliminar",
+    page_icon="🏗️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+
+# -----------------------------
+# Identidade visual
+# -----------------------------
+st.markdown(
+    """
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+      html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
+      .block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1180px; }
+      h1, h2, h3 { font-family: 'Manrope', sans-serif; letter-spacing: -0.03em; }
+      .hero { background: linear-gradient(120deg,#123b34 0%,#1d6656 100%); padding: 2rem 2.1rem; border-radius: 22px; color: #fff; margin-bottom: 1.35rem; }
+      .hero h1 { color: #fff; font-size: 2.25rem; margin: 0 0 .35rem 0; }
+      .hero p { color: #e0eee9; font-size: 1rem; margin: 0; max-width: 760px; }
+      .eyebrow { color: #bfe2d4; text-transform: uppercase; letter-spacing: .13em; font-size: .72rem; font-weight: 700; margin-bottom: .6rem; }
+      .metric-card { border: 1px solid #e3e9e6; background: #fff; border-radius: 16px; padding: 1rem 1.1rem; min-height: 100px; }
+      .metric-label { color: #66736e; font-size: .83rem; margin-bottom: .35rem; }
+      .metric-value { color: #153e35; font-family: 'Manrope',sans-serif; font-size: 1.55rem; font-weight: 800; }
+      .section-kicker { color: #28715e; font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+      .small-muted { color: #66736e; font-size: .86rem; }
+      .result-heading { border-bottom: 1px solid #e5ebe8; padding-bottom: .55rem; margin: 1.1rem 0 .7rem; }
+      div.stButton > button[kind="primary"] { background: #17624f; border-color: #17624f; border-radius: 10px; font-weight: 700; }
+      div.stButton > button[kind="primary"]:hover { background: #104b3c; border-color: #104b3c; }
+      [data-testid="stSidebar"] { background: #f5f8f6; }
+      .disclaimer { background: #fff8e8; border: 1px solid #f1dfb3; padding: .9rem 1rem; border-radius: 12px; color: #634e1e; font-size: .87rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# -----------------------------
+# Prompt e integração com Gemini
+# -----------------------------
+SYSTEM_PROMPT = """
+Você é o PatologiaIA, um assistente de apoio à inspeção predial e à Engenharia Civil.
+Sua tarefa é produzir uma ANÁLISE PRELIMINAR, educativa e tecnicamente prudente de manifestações
+patológicas, usando as fotografias e as informações fornecidas pelo usuário.
+
+REGRAS OBRIGATÓRIAS:
+1. Não declare diagnóstico definitivo, não afirme que um elemento está seguro ou inseguro e não
+   substitua vistoria presencial, ensaios ou avaliação de profissional legalmente habilitado.
+2. Diferencie claramente: (a) o que é observável na imagem; (b) hipóteses possíveis; (c) o que
+   ainda precisa ser verificado. Não invente dimensões, materiais, localização ou histórico.
+3. Não estime a capacidade resistente nem conclua estabilidade estrutural por fotografia.
+4. Se houver indícios visuais de perigo imediato (deformação acentuada, deslocamento importante,
+   queda de fragmentos, armadura exposta com perda relevante de seção, fissura aparentemente
+   ativa/rápida, ruídos/colapso parcial relatados), recomende afastamento preventivo da área,
+   evitar intervenções improvisadas e procurar imediatamente avaliação presencial de engenheiro
+   habilitado e, quando pertinente, Defesa Civil/serviços de emergência locais.
+5. Não recomende reparos estruturais executáveis pelo leigo. Recomende investigação e avaliação
+   técnica antes de especificar solução.
+6. Se as imagens forem insuficientes ou inconclusivas, diga isso explicitamente e formule perguntas.
+7. Use linguagem clara em português brasileiro. Não cite normas específicas ou valores normativos
+   a menos que tenha certeza da referência e de sua aplicabilidade; não invente referências.
+8. Classifique somente a PRIORIDADE DE INVESTIGAÇÃO (Rotineira, Programada, Prioritária,
+   Imediata ou Indeterminada). Essa classificação não equivale a uma avaliação de risco estrutural.
+
+Responda exclusivamente com um objeto JSON válido, sem cercas de código, com estas chaves:
+{
+  "manifestacao_observada": "texto curto",
+  "caracteristicas_visuais": ["..."],
+  "hipoteses_diagnosticas": [
+    {"hipotese": "...", "justificativa": "...", "confianca_qualitativa": "Baixa | Moderada | Alta"}
+  ],
+  "prioridade_investigacao": "Rotineira | Programada | Prioritária | Imediata | Indeterminada",
+  "justificativa_prioridade": "...",
+  "sinais_alerta": ["..."],
+  "investigacoes_recomendadas": ["..."],
+  "perguntas_complementares": ["..."],
+  "limitacoes_analise": ["..."],
+  "conclusao_preliminar": "..."
+}
+Inclua de 1 a 4 hipóteses, ordenadas da mais plausível para a menos plausível, sem fingir certeza.
+Se um campo não puder ser avaliado, explique isso no próprio campo.
+""".strip()
+
+
+def get_api_key() -> str | None:
+    """Read the API key from Streamlit secrets; never from a public UI field."""
+    try:
+        value = st.secrets.get("GEMINI_API_KEY", "")
+        return str(value).strip() if value else None
+    except Exception:
+        return None
+
+
+def prepare_image(uploaded_file) -> tuple[bytes, str]:
+    """Resize and normalize an uploaded image before sending it to the API."""
+    raw = uploaded_file.getvalue()
+    if len(raw) > MAX_IMAGE_MB * 1024 * 1024:
+        raise ValueError(f"A imagem '{uploaded_file.name}' excede {MAX_IMAGE_MB} MB.")
+    try:
+        image = Image.open(io.BytesIO(raw)).convert("RGB")
+    except Exception as exc:
+        raise ValueError(f"Não foi possível abrir a imagem '{uploaded_file.name}'.") from exc
+
+    image.thumbnail((1800, 1800))
+    output = io.BytesIO()
+    image.save(output, format="JPEG", quality=88, optimize=True)
+    return output.getvalue(), "image/jpeg"
+
+
+def parse_json_response(text: str) -> dict[str, Any]:
+    """Parse a JSON response, tolerating optional Markdown fences."""
+    cleaned = text.strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned)
+    try:
+        value = json.loads(cleaned)
+    except json.JSONDecodeError:
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError("A IA não retornou um JSON reconhecível. Tente novamente.")
+        value = json.loads(cleaned[start : end + 1])
+    if not isinstance(value, dict):
+        raise ValueError("A resposta da IA veio em formato inesperado.")
+    return value
+
+
+RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "manifestacao_observada": {"type": "string"},
+        "caracteristicas_visuais": {"type": "array", "items": {"type": "string"}},
+        "hipoteses_diagnosticas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "hipotese": {"type": "string"},
+                    "justificativa": {"type": "string"},
+                    "confianca_qualitativa": {"type": "string"},
+                },
+                "required": ["hipotese", "justificativa", "confianca_qualitativa"],
+            },
+        },
+        "prioridade_investigacao": {"type": "string"},
+        "justificativa_prioridade": {"type": "string"},
+        "sinais_alerta": {"type": "array", "items": {"type": "string"}},
+        "investigacoes_recomendadas": {"type": "array", "items": {"type": "string"}},
+        "perguntas_complementares": {"type": "array", "items": {"type": "string"}},
+        "limitacoes_analise": {"type": "array", "items": {"type": "string"}},
+        "conclusao_preliminar": {"type": "string"},
+    },
+    "required": [
+        "manifestacao_observada", "caracteristicas_visuais", "hipoteses_diagnosticas",
+        "prioridade_investigacao", "justificativa_prioridade", "sinais_alerta",
+        "investigacoes_recomendadas", "perguntas_complementares", "limitacoes_analise",
+        "conclusao_preliminar",
+    ],
+}
+
+
+def analyze_with_gemini(
+    api_key: str,
+    photos: list[tuple[str, bytes, str]],
+    details: dict[str, str],
+) -> dict[str, Any]:
+    client = genai.Client(api_key=api_key)
+    description = "\n".join(f"- {key}: {value or 'Não informado'}" for key, value in details.items())
+    user_prompt = (
+        f"DADOS INFORMADOS PELO USUÁRIO:\n{description}\n\n"
+        f"Foram enviadas {len(photos)} fotografia(s). Analise somente o que for observável. "
+        "Se houver divergência entre o relato e a imagem, registre a divergência."
+    )
+    interaction_input: list[dict[str, str]] = [{"type": "text", "text": user_prompt}]
+    for filename, image_bytes, mime_type in photos:
+        interaction_input.append({"type": "text", "text": f"Fotografia: {filename}"})
+        interaction_input.append({
+            "type": "image",
+            "data": base64.b64encode(image_bytes).decode("ascii"),
+            "mime_type": mime_type,
+        })
+
+    interaction = client.interactions.create(
+        model=MODEL_NAME,
+        input=interaction_input,
+        system_instruction=SYSTEM_PROMPT,
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": RESPONSE_SCHEMA,
+        },
+        # Evita a retenção da interação nos servidores da API.
+        # Isso não altera as condições de uso de dados da modalidade gratuita.
+        store=False,
+    )
+    response_text = getattr(interaction, "output_text", None)
+    if not response_text:
+        raise ValueError("A IA retornou uma resposta vazia. Tente novamente.")
+    return parse_json_response(response_text)
+
+
+# -----------------------------
+# Relatório PDF
+# -----------------------------
+def _safe_paragraph(value: Any) -> str:
+    if isinstance(value, list):
+        return "<br/>".join(f"• {escape(str(item))}" for item in value) if value else "Não informado."
+    return escape(str(value if value not in (None, "") else "Não informado.")).replace("\n", "<br/>")
+
+
+def build_pdf(record: dict[str, Any]) -> bytes:
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=1.8 * cm,
+        leftMargin=1.8 * cm,
+        topMargin=1.8 * cm,
+        bottomMargin=1.7 * cm,
+        title="Relatório preliminar - PatologiaIA",
+        author="PatologiaIA",
+    )
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="Brand", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=22, leading=26, textColor=colors.HexColor("#174B40"), alignment=TA_CENTER, spaceAfter=5))
+    styles.add(ParagraphStyle(name="SubBrand", parent=styles["Normal"], fontSize=9, leading=13, textColor=colors.HexColor("#5B6D66"), alignment=TA_CENTER, spaceAfter=18))
+    styles.add(ParagraphStyle(name="SectionGreen", parent=styles["Heading2"], fontSize=12, leading=15, textColor=colors.HexColor("#17624F"), spaceBefore=12, spaceAfter=6))
+    styles.add(ParagraphStyle(name="BodySmall", parent=styles["BodyText"], fontSize=9, leading=13, spaceAfter=5))
+    story: list[Any] = [
+        Paragraph("PatologiaIA", styles["Brand"]),
+        Paragraph("RELATÓRIO DE ANÁLISE PRELIMINAR DE MANIFESTAÇÃO PATOLÓGICA", styles["SubBrand"]),
+    ]
+
+    meta = record["details"]
+    meta_rows = [
+        ["Data da análise", record["created_at"], "Modelo de IA", MODEL_NAME],
+        ["Tipo de edificação", meta.get("Tipo de edificação", "Não informado"), "Elemento", meta.get("Elemento afetado", "Não informado")],
+        ["Idade aproximada", meta.get("Idade da edificação", "Não informado"), "Município/UF", meta.get("Município/UF", "Não informado")],
+    ]
+    table = Table(meta_rows, colWidths=[3.0 * cm, 5.4 * cm, 2.7 * cm, 5.0 * cm])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF2EE")),
+        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#EAF2EE")),
+        ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#174B40")),
+        ("TEXTCOLOR", (2, 0), (2, -1), colors.HexColor("#174B40")),
+        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (2, 0), (2, -1), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D8E2DC")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.extend([table, Spacer(1, 10)])
+
+    result = record["result"]
+    sections = [
+        ("Manifestação observada", result.get("manifestacao_observada")),
+        ("Características visuais", result.get("caracteristicas_visuais", [])),
+        ("Prioridade de investigação", f"{result.get('prioridade_investigacao', 'Indeterminada')} — {result.get('justificativa_prioridade', '')}"),
+        ("Sinais de alerta", result.get("sinais_alerta", [])),
+        ("Investigações recomendadas", result.get("investigacoes_recomendadas", [])),
+        ("Perguntas complementares", result.get("perguntas_complementares", [])),
+        ("Limitações da análise", result.get("limitacoes_analise", [])),
+        ("Conclusão preliminar", result.get("conclusao_preliminar")),
+    ]
+    for heading, content in sections:
+        story.append(Paragraph(escape(heading), styles["SectionGreen"]))
+        story.append(Paragraph(_safe_paragraph(content), styles["BodySmall"]))
+
+    hypotheses = result.get("hipoteses_diagnosticas", [])
+    if hypotheses:
+        story.append(Paragraph("Hipóteses diagnósticas", styles["SectionGreen"]))
+        for i, item in enumerate(hypotheses, start=1):
+            story.append(Paragraph(
+                f"<b>Hipótese {i}: {escape(str(item.get('hipotese', 'Não informada')))}</b> "
+                f"(confiança qualitativa: {escape(str(item.get('confianca_qualitativa', 'Não informada')))})<br/>"
+                f"{escape(str(item.get('justificativa', '')))}",
+                styles["BodySmall"],
+            ))
+
+    if record.get("photos"):
+        story.append(Paragraph("Fotografias fornecidas", styles["SectionGreen"]))
+        for filename, data in record["photos"]:
+            story.append(Paragraph(escape(filename), styles["BodySmall"]))
+            try:
+                img = Image.open(io.BytesIO(data)).convert("RGB")
+                img.thumbnail((1300, 1300))
+                image_buffer = io.BytesIO()
+                img.save(image_buffer, format="JPEG", quality=82)
+                image_buffer.seek(0)
+                story.append(RLImage(image_buffer, width=15.5 * cm, height=10 * cm, kind="proportional"))
+                story.append(Spacer(1, 7))
+            except Exception:
+                pass
+
+    story.append(Spacer(1, 10))
+    story.append(Paragraph(
+        "<b>AVISO TÉCNICO:</b> Este documento contém uma análise automatizada e preliminar, baseada "
+        "exclusivamente nas informações e imagens fornecidas. Não constitui laudo, perícia, inspeção "
+        "presencial, avaliação de segurança ou projeto de recuperação. As hipóteses precisam ser "
+        "verificadas por profissional legalmente habilitado, com inspeção e ensaios pertinentes.",
+        styles["BodySmall"],
+    ))
+    story.append(Paragraph(
+        f"Gerado em {record['created_at']} pelo {APP_NAME} v{APP_VERSION}. "
+        f"Modelo: {MODEL_NAME}. SDK google-genai: {GENAI_SDK_VERSION}.",
+        styles["Italic"],
+    ))
+
+    def footer(canvas, _doc):
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#D8E2DC"))
+        canvas.line(1.8 * cm, 1.25 * cm, A4[0] - 1.8 * cm, 1.25 * cm)
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(colors.HexColor("#6B7772"))
+        canvas.drawString(1.8 * cm, 0.85 * cm, "PatologiaIA • Documento de apoio, não substitui avaliação profissional")
+        canvas.drawRightString(A4[0] - 1.8 * cm, 0.85 * cm, f"Página {_doc.page}")
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buffer.getvalue()
+
+
+# -----------------------------
+# Componentes de interface
+# -----------------------------
+def switch_to_new_assessment():
+    st.session_state["page"] = "Nova avaliação"
+
+
+def render_hero(title: str, subtitle: str, eyebrow: str = "ENGENHARIA CIVIL • INTELIGÊNCIA ARTIFICIAL"):
+    st.markdown(
+        f'<div class="hero"><div class="eyebrow">{escape(eyebrow)}</div>'
+        f'<h1>{escape(title)}</h1><p>{escape(subtitle)}</p></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_list(items: Any, empty_text: str = "Não foram informados itens neste tópico."):
+    if not items:
+        st.write(empty_text)
+        return
+    for item in items:
+        st.markdown(f"- {item}")
+
+
+def render_result(record: dict[str, Any], show_pdf: bool = True):
+    result = record["result"]
+    priority = str(result.get("prioridade_investigacao", "Indeterminada"))
+    colors_map = {
+        "Rotineira": "success",
+        "Programada": "info",
+        "Prioritária": "warning",
+        "Imediata": "error",
+        "Indeterminada": "secondary",
+    }
+    st.markdown("### Resultado da análise")
+    st.caption(f"Análise realizada em {record['created_at']} • Modelo: {MODEL_NAME}")
+    st.markdown(f"**Manifestação observada:** {result.get('manifestacao_observada', 'Não informada')}")
+    label = f"Prioridade de investigação: {priority}"
+    if priority == "Imediata":
+        st.error(label)
+    elif priority == "Prioritária":
+        st.warning(label)
+    elif priority == "Rotineira":
+        st.success(label)
+    else:
+        st.info(label)
+    st.write(result.get("justificativa_prioridade", "A IA não apresentou justificativa."))
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("#### Características visuais")
+        render_list(result.get("caracteristicas_visuais", []))
+        st.markdown("#### Sinais de alerta")
+        render_list(result.get("sinais_alerta", []))
+    with c2:
+        st.markdown("#### Investigações recomendadas")
+        render_list(result.get("investigacoes_recomendadas", []))
+        st.markdown("#### Perguntas complementares")
+        render_list(result.get("perguntas_complementares", []))
+
+    st.markdown("#### Hipóteses diagnósticas")
+    for idx, hypothesis in enumerate(result.get("hipoteses_diagnosticas", []), start=1):
+        with st.expander(f"Hipótese {idx}: {hypothesis.get('hipotese', 'Não informada')} — confiança {hypothesis.get('confianca_qualitativa', 'não informada')}"):
+            st.write(hypothesis.get("justificativa", "Sem justificativa fornecida."))
+
+    st.markdown("#### Conclusão preliminar")
+    st.write(result.get("conclusao_preliminar", "Não foi apresentada conclusão."))
+    with st.expander("Limitações desta análise"):
+        render_list(result.get("limitacoes_analise", []))
+
+    if show_pdf:
+        pdf = build_pdf(record)
+        st.download_button(
+            "📄 Baixar relatório em PDF",
+            data=pdf,
+            file_name=f"PatologiaIA_relatorio_{record['id']}.pdf",
+            mime="application/pdf",
+            use_container_width=False,
+            key=f"download_{record['id']}",
+        )
+
+
+if "analyses" not in st.session_state:
+    st.session_state.analyses = []
+
+
+# -----------------------------
+# Navegação
+# -----------------------------
+with st.sidebar:
+    st.markdown("## 🏗️ PatologiaIA")
+    st.caption(f"Versão {APP_VERSION} • Protótipo acadêmico")
+    page = st.radio(
+        "Navegação",
+        ["Visão geral", "Nova avaliação", "Histórico"],
+        label_visibility="collapsed",
+        key="page",
+    )
+    st.divider()
+    st.markdown("**Modelo de IA**")
+    st.caption(MODEL_NAME)
+    st.markdown("**Privacidade**")
+    st.caption("As análises são processadas pela API Gemini. Não envie imagens identificáveis, sigilosas ou de terceiros sem autorização.")
+    st.divider()
+    st.caption("Ferramenta de apoio. Não substitui inspeção presencial ou responsabilidade técnica.")
+
+
+if page == "Visão geral":
+    render_hero(
+        "Entenda os sinais da edificação.",
+        "Uma ferramenta de apoio à inspeção predial que combina fotografias, informações do imóvel e inteligência artificial para organizar hipóteses e orientar investigações.",
+    )
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">Avaliações nesta sessão</div><div class="metric-value">{len(st.session_state.analyses)}</div></div>', unsafe_allow_html=True)
+    with col2:
+        st.markdown('<div class="metric-card"><div class="metric-label">Modelo multimodal</div><div class="metric-value">Gemini Flash</div></div>', unsafe_allow_html=True)
+    with col3:
+        st.markdown('<div class="metric-card"><div class="metric-label">Relatórios</div><div class="metric-value">PDF</div></div>', unsafe_allow_html=True)
+
+    st.markdown("### Como funciona")
+    steps = st.columns(4)
+    step_data = [
+        ("01", "Descreva", "Informe características da edificação e do elemento afetado."),
+        ("02", "Fotografe", "Envie imagens nítidas da manifestação e do contexto."),
+        ("03", "Analise", "A IA aponta características observáveis e hipóteses possíveis."),
+        ("04", "Documente", "Consulte recomendações e exporte um relatório preliminar."),
+    ]
+    for col, (number, title, desc) in zip(steps, step_data):
+        with col:
+            st.markdown(f"<div class='metric-card'><div class='section-kicker'>ETAPA {number}</div><h3 style='margin:.5rem 0'>{title}</h3><div class='small-muted'>{desc}</div></div>", unsafe_allow_html=True)
+
+    st.markdown("### Comece uma avaliação")
+    st.write("Registre uma manifestação patológica para obter uma análise preliminar organizada.")
+    st.button("Iniciar nova avaliação", type="primary", on_click=switch_to_new_assessment)
+
+    st.markdown("<div class='disclaimer'><b>Importante:</b> o PatologiaIA não emite laudo, não determina a segurança estrutural de uma edificação e não especifica reparos. Em situações com deformações importantes, queda de materiais ou evolução rápida de danos, afaste-se da área e procure avaliação presencial urgente.</div>", unsafe_allow_html=True)
+
+elif page == "Nova avaliação":
+    render_hero(
+        "Nova avaliação",
+        "Preencha o contexto, envie fotografias e solicite uma análise preliminar com IA.",
+        "INSPEÇÃO ASSISTIDA",
+    )
+    api_key = get_api_key()
+    if not api_key:
+        st.warning("A integração com a IA ainda não está configurada. Para ativá-la, siga o guia do README e adicione GEMINI_API_KEY aos Secrets do Streamlit.")
+
+    with st.container(border=True):
+        st.markdown("#### 1. Informações da edificação")
+        c1, c2 = st.columns(2)
+        with c1:
+            building_type = st.selectbox("Tipo de edificação", ["Residencial", "Comercial", "Industrial", "Institucional", "Mista", "Outra"])
+            building_age = st.selectbox("Idade aproximada", ["Até 5 anos", "De 5 a 10 anos", "De 10 a 20 anos", "De 20 a 40 anos", "Mais de 40 anos", "Não sei informar"])
+            city = st.text_input("Município/UF (opcional)", placeholder="Ex.: Mossoró/RN")
+        with c2:
+            element = st.selectbox("Elemento afetado", ["Alvenaria", "Viga", "Pilar", "Laje", "Fundação/solo", "Revestimento/pintura", "Piso", "Cobertura", "Fachada", "Outro / não identificado"])
+            environment = st.selectbox("Ambiente", ["Interno seco", "Interno úmido", "Externo exposto", "Área molhada", "Subsolo", "Não sei informar"])
+            history = st.selectbox("Evolução percebida", ["Aparentemente estável", "Surgiu recentemente", "Está aumentando", "Aparece e desaparece", "Não sei informar"])
+        description = st.text_area(
+            "Descreva o que foi observado",
+            placeholder="Ex.: fissura diagonal próxima à abertura da janela; há manchas de umidade; não sei quando surgiu...",
+            height=110,
+        )
+        st.markdown("#### 2. Fotografias")
+        uploads = st.file_uploader(
+            "Envie até 5 imagens (JPG, JPEG ou PNG)",
+            type=["jpg", "jpeg", "png"],
+            accept_multiple_files=True,
+            help=f"Até {MAX_IMAGES} imagens; máximo de {MAX_IMAGE_MB} MB por imagem. Prefira fotos nítidas, uma de contexto e outras aproximadas.",
+        )
+        if uploads:
+            if len(uploads) > MAX_IMAGES:
+                st.error(f"Envie no máximo {MAX_IMAGES} fotografias.")
+            else:
+                preview_cols = st.columns(min(len(uploads), 3))
+                for idx, upload in enumerate(uploads):
+                    with preview_cols[idx % len(preview_cols)]:
+                        st.image(upload, caption=upload.name, use_container_width=True)
+
+    st.markdown("#### 3. Confirmação e análise")
+    st.markdown(
+        "<div class='disclaimer'><b>Aviso de privacidade:</b> a versão gratuita da API Gemini informa que o conteúdo enviado pode ser usado pelo Google para melhorar seus produtos. Não envie rostos, documentos, endereços completos, dados pessoais, imagens confidenciais ou materiais de clientes. Utilize somente imagens que você tem autorização para compartilhar.</div>",
+        unsafe_allow_html=True,
+    )
+    privacy_ok = st.checkbox("Li o aviso e confirmo que tenho autorização para enviar estas imagens e informações.")
+    st.caption("A análise é preliminar. Não será emitida conclusão sobre segurança estrutural nem indicação de reparo definitivo.")
+
+    if st.button("🔎 Analisar manifestação com IA", type="primary", use_container_width=True):
+        if not uploads:
+            st.error("Envie pelo menos uma fotografia para iniciar a análise.")
+        elif len(uploads) > MAX_IMAGES:
+            st.error(f"O limite é de {MAX_IMAGES} fotografias.")
+        elif not privacy_ok:
+            st.error("Confirme a leitura do aviso de privacidade para continuar.")
+        elif not api_key:
+            st.error("Configure a chave GEMINI_API_KEY nos Secrets antes de solicitar a análise.")
+        else:
+            try:
+                prepared_photos = []
+                stored_photos = []
+                for upload in uploads:
+                    image_bytes, mime_type = prepare_image(upload)
+                    prepared_photos.append((upload.name, image_bytes, mime_type))
+                    stored_photos.append((upload.name, image_bytes))
+                details = {
+                    "Tipo de edificação": building_type,
+                    "Idade da edificação": building_age,
+                    "Município/UF": city,
+                    "Elemento afetado": element,
+                    "Ambiente": environment,
+                    "Evolução relatada": history,
+                    "Descrição do usuário": description,
+                }
+                with st.spinner("Analisando as imagens e organizando hipóteses. Isso pode levar alguns instantes..."):
+                    result = analyze_with_gemini(api_key, prepared_photos, details)
+                record = {
+                    "id": datetime.now().strftime("%Y%m%d_%H%M%S"),
+                    "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                    "details": details,
+                    "result": result,
+                    "photos": stored_photos,
+                    "model_name": MODEL_NAME,
+                    "sdk_version": GENAI_SDK_VERSION,
+                }
+                st.session_state.analyses.insert(0, record)
+                st.success("Análise concluída. Confira os resultados e suas limitações.")
+                render_result(record)
+            except Exception as exc:
+                st.error(f"Não foi possível concluir a análise: {exc}")
+                st.caption("Verifique a chave da API, a conexão, o limite gratuito do modelo e o formato/tamanho das imagens. Nenhum resultado foi inventado ou gerado como substituto.")
+
+elif page == "Histórico":
+    render_hero(
+        "Histórico de avaliações",
+        "Consulte as análises realizadas durante esta sessão e baixe novamente os relatórios.",
+        "REGISTROS DA SESSÃO",
+    )
+    if not st.session_state.analyses:
+        st.info("Ainda não há avaliações nesta sessão. As análises aparecerão aqui depois de serem concluídas.")
+        st.caption("Nesta primeira versão, o histórico fica apenas na memória da sessão do navegador. Ele não é um banco de dados permanente.")
+    else:
+        for idx, record in enumerate(st.session_state.analyses):
+            with st.expander(
+                f"{record['created_at']} • {record['details'].get('Elemento afetado', 'Elemento não informado')} • {record['result'].get('manifestacao_observada', 'Manifestação não informada')}",
+                expanded=(idx == 0),
+            ):
+                render_result(record)
+        st.caption("Atenção: o histórico desta versão é temporário e pode ser perdido ao encerrar a sessão ou reiniciar o aplicativo.")
+
+
+with st.sidebar:
+    st.caption(f"PatologiaIA v{APP_VERSION} • Modelo: {MODEL_NAME} • google-genai: {GENAI_SDK_VERSION}")
