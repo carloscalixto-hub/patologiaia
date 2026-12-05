@@ -11,6 +11,7 @@ from typing import Any
 import streamlit as st
 from PIL import Image
 from google import genai
+from google.genai import types as genai_types
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
@@ -29,9 +30,9 @@ from xml.sax.saxutils import escape
 
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.1.3"
-MODEL_NAME = "gemini-4-hydrogen"
-FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
+APP_VERSION = "0.1.4"
+MODEL_NAME = "gemini-3.5-flash-lite"
+FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
 try:
     GENAI_SDK_VERSION = version("google-genai")
 except PackageNotFoundError:
@@ -226,7 +227,7 @@ def _request_analysis(
     model_name: str,
     interaction_input: list[dict[str, str]],
     *,
-    use_medium_thinking: bool,
+    thinking_level: str,
 ) -> dict[str, Any]:
     """Send one multimodal structured-output request to a selected Gemini model."""
     request_kwargs: dict[str, Any] = {
@@ -238,11 +239,10 @@ def _request_analysis(
             "mime_type": "application/json",
             "schema": RESPONSE_SCHEMA,
         },
-        "timeout": 180,
+        "timeout": 65,
         "store": False,
+        "generation_config": {"thinking_level": thinking_level},
     }
-    if use_medium_thinking:
-        request_kwargs["generation_config"] = {"thinking_level": "medium"}
 
     interaction = client.interactions.create(**request_kwargs)
     response_text = getattr(interaction, "output_text", None)
@@ -256,8 +256,21 @@ def analyze_with_gemini(
     photos: list[tuple[str, bytes, str]],
     details: dict[str, str],
 ) -> tuple[dict[str, Any], str]:
-    """Try the primary model; fall back only when Hydrogen is overloaded (HTTP 503)."""
-    client = genai.Client(api_key=api_key)
+    """Try the low-latency primary model; use Hydrogen only if Flash-Lite returns HTTP 503."""
+    client = genai.Client(
+        api_key=api_key,
+        http_options=genai_types.HttpOptions(
+            timeout=75_000,
+            retry_options=genai_types.HttpRetryOptions(
+                attempts=2,
+                initial_delay=0.8,
+                max_delay=2.0,
+                exp_base=2.0,
+                jitter=0.3,
+                http_status_codes=[503],
+            ),
+        ),
+    )
     description = "\n".join(f"- {key}: {value or 'Não informado'}" for key, value in details.items())
     user_prompt = (
         f"DADOS INFORMADOS PELO USUÁRIO:\n{description}\n\n"
@@ -278,27 +291,26 @@ def analyze_with_gemini(
             client,
             MODEL_NAME,
             interaction_input,
-            use_medium_thinking=True,
+            thinking_level="minimal",
         )
         return result, MODEL_NAME
     except Exception as exc:
         if not _is_service_unavailable(exc):
             raise
 
-        # The SDK applies its configured retry policy to transient server errors.
-        # If Hydrogen remains unavailable, use a lighter multimodal model as a fallback.
+        # If Flash-Lite is overloaded after a short retry, try the more capable Hydrogen model.
         try:
             result = _request_analysis(
                 client,
                 FALLBACK_MODEL_NAME,
                 interaction_input,
-                use_medium_thinking=False,
+                thinking_level="low",
             )
             return result, FALLBACK_MODEL_NAME
         except Exception as fallback_exc:
             if _is_service_unavailable(fallback_exc):
                 raise RuntimeError(
-                    "O Gemini 4 Hydrogen e o modelo alternativo Gemini 3.5 Flash-Lite "
+                    "O Gemini 3.5 Flash-Lite e o modelo alternativo Gemini 4 Hydrogen "
                     "estão temporariamente indisponíveis (HTTP 503). Nenhuma análise "
                     "foi gerada. Aguarde alguns minutos e tente novamente."
                 ) from fallback_exc
@@ -545,7 +557,7 @@ if page == "Visão geral":
     with col1:
         st.markdown(f'<div class="metric-card"><div class="metric-label">Avaliações nesta sessão</div><div class="metric-value">{len(st.session_state.analyses)}</div></div>', unsafe_allow_html=True)
     with col2:
-        st.markdown('<div class="metric-card"><div class="metric-label">Modelo multimodal</div><div class="metric-value">Gemini 4 Hydrogen</div></div>', unsafe_allow_html=True)
+        st.markdown('<div class="metric-card"><div class="metric-label">Modelo multimodal</div><div class="metric-value">Gemini 3.5 Flash-Lite</div></div>', unsafe_allow_html=True)
     with col3:
         st.markdown('<div class="metric-card"><div class="metric-label">Relatórios</div><div class="metric-value">PDF</div></div>', unsafe_allow_html=True)
 
@@ -643,7 +655,7 @@ elif page == "Nova avaliação":
                     "Evolução relatada": history,
                     "Descrição do usuário": description,
                 }
-                with st.spinner("Analisando as imagens e organizando hipóteses. Isso pode levar alguns instantes..."):
+                with st.spinner("Analisando as imagens com Gemini 3.5 Flash-Lite. Se houver indisponibilidade, tentaremos o modelo reserva..."):
                     result, model_used = analyze_with_gemini(api_key, prepared_photos, details)
                 record = {
                     "id": datetime.now().strftime("%Y%m%d_%H%M%S"),
@@ -657,7 +669,7 @@ elif page == "Nova avaliação":
                 st.session_state.analyses.insert(0, record)
                 st.success("Análise concluída. Confira os resultados e suas limitações.")
                 if model_used == FALLBACK_MODEL_NAME:
-                    st.warning("O Gemini 4 Hydrogen estava temporariamente indisponível. Esta análise foi concluída pelo modelo alternativo Gemini 3.5 Flash-Lite, que também aceita imagens, mas pode produzir uma análise menos aprofundada. O relatório identifica o modelo efetivamente utilizado.")
+                    st.warning("O Gemini 3.5 Flash-Lite estava temporariamente indisponível. Esta análise foi concluída pelo modelo alternativo Gemini 4 Hydrogen. O relatório identifica o modelo efetivamente utilizado.")
                 render_result(record)
             except Exception as exc:
                 st.error(f"Não foi possível concluir a análise: {exc}")
