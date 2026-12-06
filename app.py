@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape
 
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.2.1"
+APP_VERSION = "0.2.2"
 MODEL_NAME = "gemini-3.5-flash-lite"
 FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
 try:
@@ -416,16 +416,16 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         pagesize=A4,
         rightMargin=1.8 * cm,
         leftMargin=1.8 * cm,
-        topMargin=1.8 * cm,
-        bottomMargin=1.7 * cm,
+        topMargin=1.45 * cm,
+        bottomMargin=1.4 * cm,
         title="Relatório preliminar - PatologiaIA",
         author="PatologiaIA",
     )
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="Brand", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=22, leading=26, textColor=colors.HexColor("#174B40"), alignment=TA_CENTER, spaceAfter=5))
-    styles.add(ParagraphStyle(name="SubBrand", parent=styles["Normal"], fontSize=9, leading=13, textColor=colors.HexColor("#5B6D66"), alignment=TA_CENTER, spaceAfter=18))
-    styles.add(ParagraphStyle(name="SectionGreen", parent=styles["Heading2"], fontSize=12, leading=15, textColor=colors.HexColor("#17624F"), spaceBefore=12, spaceAfter=6))
-    styles.add(ParagraphStyle(name="BodySmall", parent=styles["BodyText"], fontSize=9, leading=13, spaceAfter=5))
+    styles.add(ParagraphStyle(name="Brand", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=20, leading=23, textColor=colors.HexColor("#174B40"), alignment=TA_CENTER, spaceAfter=3))
+    styles.add(ParagraphStyle(name="SubBrand", parent=styles["Normal"], fontSize=8.5, leading=10.5, textColor=colors.HexColor("#5B6D66"), alignment=TA_CENTER, spaceAfter=11))
+    styles.add(ParagraphStyle(name="SectionGreen", parent=styles["Heading2"], fontSize=10.3, leading=12, textColor=colors.HexColor("#17624F"), spaceBefore=7.5, spaceAfter=3))
+    styles.add(ParagraphStyle(name="BodySmall", parent=styles["BodyText"], fontSize=8.1, leading=9.8, spaceAfter=2.5))
     story: list[Any] = [
         Paragraph("PatologiaIA", styles["Brand"]),
         Paragraph("RELATÓRIO DE ANÁLISE PRELIMINAR DE MANIFESTAÇÃO PATOLÓGICA", styles["SubBrand"]),
@@ -452,8 +452,8 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
         ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.extend([table, Spacer(1, 8)])
 
@@ -486,8 +486,8 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
         ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     story.extend([context_table, Spacer(1, 5)])
     story.append(Paragraph(
@@ -513,6 +513,11 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         ("Conclusão preliminar", result.get("conclusao_preliminar")),
     ]
     for heading, content in sections:
+        # Begin the second page at a natural section boundary. This balances
+        # the two-page report and prevents a heading or conclusion paragraph
+        # from being stranded between pages.
+        if heading == "Investigações recomendadas":
+            story.append(PageBreak())
         story.append(Paragraph(escape(heading), styles["SectionGreen"]))
         story.append(Paragraph(_safe_paragraph(content), styles["BodySmall"]))
 
@@ -527,34 +532,96 @@ def build_pdf(record: dict[str, Any]) -> bytes:
                 styles["BodySmall"],
             ))
 
-    if record.get("photos"):
-        story.append(Paragraph("Fotografias fornecidas", styles["SectionGreen"]))
-        for filename, data in record["photos"]:
-            story.append(Paragraph(escape(filename), styles["BodySmall"]))
-            try:
-                img = Image.open(io.BytesIO(data)).convert("RGB")
-                img.thumbnail((1300, 1300))
-                image_buffer = io.BytesIO()
-                img.save(image_buffer, format="JPEG", quality=82)
-                image_buffer.seek(0)
-                story.append(RLImage(image_buffer, width=15.5 * cm, height=10 * cm, kind="proportional"))
-                story.append(Spacer(1, 7))
-            except Exception:
-                pass
-
-    story.append(Spacer(1, 10))
-    story.append(Paragraph(
+    # A fotografia e o aviso técnico são apresentados lado a lado para evitar
+    # uma página final quase vazia quando há apenas uma imagem.
+    technical_notice = (
         "<b>AVISO TÉCNICO:</b> Este documento contém uma análise automatizada e preliminar, baseada "
         "exclusivamente nas informações e imagens fornecidas. Não constitui laudo, perícia, inspeção "
         "presencial, avaliação de segurança ou projeto de recuperação. As hipóteses precisam ser "
-        "verificadas por profissional legalmente habilitado, com inspeção e ensaios pertinentes.",
-        styles["BodySmall"],
-    ))
-    story.append(Paragraph(
-        f"Gerado em {record['created_at']} (horário de Fortaleza, UTC−3) pelo {APP_NAME} v{APP_VERSION}. "
-        f"Modelo: {record.get('model_name', MODEL_NAME)}. SDK google-genai: {GENAI_SDK_VERSION}.",
-        styles["Italic"],
-    ))
+        "verificadas por profissional legalmente habilitado, com inspeção e ensaios pertinentes."
+    )
+    generated_note = (
+        f"Gerado em {escape(str(record['created_at']))} (horário de Fortaleza, UTC−3) pelo "
+        f"{APP_NAME} v{APP_VERSION}. Modelo: {escape(str(record.get('model_name', MODEL_NAME)))}. "
+        f"SDK google-genai: {escape(str(GENAI_SDK_VERSION))}."
+    )
+
+    photos = record.get("photos") or []
+    if photos:
+        story.append(Paragraph("Fotografias fornecidas", styles["SectionGreen"]))
+        prepared_images = []
+        for filename, data in photos:
+            try:
+                img = Image.open(io.BytesIO(data)).convert("RGB")
+                img.thumbnail((1100, 1100))
+                image_buffer = io.BytesIO()
+                img.save(image_buffer, format="JPEG", quality=80, optimize=True)
+                image_buffer.seek(0)
+                prepared_images.append((escape(str(filename)), img.width, img.height, image_buffer))
+            except Exception:
+                continue
+
+        if len(prepared_images) == 1:
+            filename, pixel_w, pixel_h, image_buffer = prepared_images[0]
+            # Thumbnail stays readable while fitting beside the technical notice.
+            image_width = 6.0 * cm
+            image_height = image_width * pixel_h / max(pixel_w, 1)
+            image_height = min(image_height, 6.0 * cm)
+            if image_height < image_width * pixel_h / max(pixel_w, 1):
+                image_width = image_height * pixel_w / max(pixel_h, 1)
+            photo = RLImage(image_buffer, width=image_width, height=image_height)
+            side_style = ParagraphStyle(
+                "NoticeCompact", parent=styles["BodySmall"], fontSize=7.4, leading=9.0, spaceAfter=4
+            )
+            note_style = ParagraphStyle(
+                "GeneratedCompact", parent=styles["Italic"], fontSize=7.1, leading=8.5
+            )
+            right_cell = [
+                Paragraph(technical_notice, side_style),
+                Spacer(1, 4),
+                Paragraph(generated_note, note_style),
+            ]
+            photo_block = Table([[photo, right_cell]], colWidths=[6.5 * cm, 10.6 * cm], hAlign="LEFT")
+            photo_block.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#D8E2DC")),
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFCFB")),
+            ]))
+            story.append(Paragraph(filename, styles["BodySmall"]))
+            story.append(photo_block)
+        else:
+            # For multiple photos, use a two-column gallery; the notice follows it.
+            gallery_cells = []
+            for filename, pixel_w, pixel_h, image_buffer in prepared_images:
+                image_width = 7.6 * cm
+                image_height = image_width * pixel_h / max(pixel_w, 1)
+                if image_height > 5.4 * cm:
+                    image_height = 5.4 * cm
+                    image_width = image_height * pixel_w / max(pixel_h, 1)
+                photo = RLImage(image_buffer, width=image_width, height=image_height)
+                gallery_cells.append([Paragraph(filename, styles["BodySmall"]), photo])
+            for index in range(0, len(gallery_cells), 2):
+                row = [gallery_cells[index]]
+                row.append(gallery_cells[index + 1] if index + 1 < len(gallery_cells) else "")
+                gallery = Table([row], colWidths=[8.55 * cm, 8.55 * cm], hAlign="LEFT")
+                gallery.setStyle(TableStyle([
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]))
+                story.append(gallery)
+            story.append(Paragraph(technical_notice, styles["BodySmall"]))
+            story.append(Paragraph(generated_note, styles["Italic"]))
+    else:
+        story.append(Spacer(1, 5))
+        story.append(Paragraph(technical_notice, styles["BodySmall"]))
+        story.append(Paragraph(generated_note, styles["Italic"]))
 
     def footer(canvas, _doc):
         canvas.saveState()
