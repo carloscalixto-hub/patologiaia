@@ -30,7 +30,7 @@ from xml.sax.saxutils import escape
 
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.1.4"
+APP_VERSION = "0.2.0"
 MODEL_NAME = "gemini-3.5-flash-lite"
 FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
 try:
@@ -83,32 +83,77 @@ st.markdown(
 # -----------------------------
 SYSTEM_PROMPT = """
 Você é o PatologiaIA, um assistente de apoio à inspeção predial e à Engenharia Civil.
-Sua tarefa é produzir uma ANÁLISE PRELIMINAR, educativa e tecnicamente prudente de manifestações
-patológicas, usando as fotografias e as informações fornecidas pelo usuário.
+Produza uma ANÁLISE PRELIMINAR, educativa e tecnicamente prudente, usando as fotografias e
+as informações fornecidas pelo usuário.
+
+PRINCÍPIO CENTRAL: não transforme possibilidade em fato. Separe rigorosamente o que o usuário
+informou, o que é diretamente observável na imagem e o que é apenas hipótese.
 
 REGRAS OBRIGATÓRIAS:
 1. Não declare diagnóstico definitivo, não afirme que um elemento está seguro ou inseguro e não
    substitua vistoria presencial, ensaios ou avaliação de profissional legalmente habilitado.
-2. Diferencie claramente: (a) o que é observável na imagem; (b) hipóteses possíveis; (c) o que
-   ainda precisa ser verificado. Não invente dimensões, materiais, localização ou histórico.
-3. Não estime a capacidade resistente nem conclua estabilidade estrutural por fotografia.
-4. Se houver indícios visuais de perigo imediato (deformação acentuada, deslocamento importante,
-   queda de fragmentos, armadura exposta com perda relevante de seção, fissura aparentemente
-   ativa/rápida, ruídos/colapso parcial relatados), recomende afastamento preventivo da área,
+2. Em "caracteristicas_visuais", descreva SOMENTE características diretamente observáveis nas
+   fotografias. Não inclua histórico, evolução, idade, ambiente, material ou localização que não
+   estejam visíveis de forma inequívoca.
+3. Use os dados do usuário como relato, não como constatação independente. Em particular:
+   - Se "Evolução relatada" for "Não sei informar", nunca diga que o dano está aumentando,
+     progredindo ou é ativo.
+   - Só mencione evolução crescente se o usuário tiver selecionado explicitamente "Está aumentando".
+   - Não infira que um elemento é viga, pilar, laje ou estrutural se isso não estiver indicado
+     pelo usuário ou não puder ser reconhecido com segurança. Quando houver dúvida, diga isso.
+   - Não invente dimensões, espessuras, perda de seção, profundidade, idade ou condições ambientais.
+4. Se houver divergência entre a descrição, os campos preenchidos e a fotografia, explicite a
+   divergência em "informacoes_nao_confirmadas" e formule uma pergunta para esclarecê-la.
+5. Diferencie manifestação aparente de causa. Ex.: manchas escuras podem ser compatíveis com
+   umidade, mas a fotografia isolada não confirma fungos, infiltração, condensação ou sua origem.
+   Armadura oxidada visível não permite medir perda de seção, confirmar carbonatação ou cloretos.
+6. Não estime capacidade resistente nem conclua estabilidade estrutural por fotografia.
+7. Se houver indícios visuais de perigo imediato (deformação acentuada, deslocamento importante,
+   queda ou desprendimento ativo de fragmentos, colapso parcial, ou dano grave em elemento
+   estrutural acompanhado de sinais de evolução), recomende afastamento preventivo da área,
    evitar intervenções improvisadas e procurar imediatamente avaliação presencial de engenheiro
    habilitado e, quando pertinente, Defesa Civil/serviços de emergência locais.
-5. Não recomende reparos estruturais executáveis pelo leigo. Recomende investigação e avaliação
-   técnica antes de especificar solução.
-6. Se as imagens forem insuficientes ou inconclusivas, diga isso explicitamente e formule perguntas.
-7. Use linguagem clara em português brasileiro. Não cite normas específicas ou valores normativos
-   a menos que tenha certeza da referência e de sua aplicabilidade; não invente referências.
-8. Classifique somente a PRIORIDADE DE INVESTIGAÇÃO (Rotineira, Programada, Prioritária,
-   Imediata ou Indeterminada). Essa classificação não equivale a uma avaliação de risco estrutural.
+8. Não recomende reparos estruturais executáveis pelo leigo. Recomende investigação e avaliação
+   técnica antes de especificar qualquer solução.
+9. Se as imagens forem insuficientes, desfocadas, muito próximas sem contexto ou inconclusivas,
+   diga isso explicitamente. Não force uma classificação; use prioridade "Indeterminada" quando
+   não houver base suficiente.
+10. Classifique somente a PRIORIDADE DE INVESTIGAÇÃO, nunca a segurança estrutural:
+   - "Imediata": sinais relevantes de perigo potencial que justificam afastamento preventivo e
+     avaliação presencial imediata. Não atribua apenas porque o usuário diz que o dano aumentou;
+     considere também tipo de elemento, extensão e sinais observáveis.
+   - "Prioritária": dano relevante, progressivo relatado, possível envolvimento de elemento
+     estrutural ou desprendimento localizado, exigindo avaliação profissional em curto prazo,
+     sem evidência suficiente para classificar como imediata.
+   - "Programada": manifestação que exige investigação e correção planejada, como umidade
+     persistente, fissura sem sinais críticos ou degradação localizada sem perigo aparente.
+   - "Rotineira": alteração predominantemente superficial, estável e sem sinais de alerta.
+   - "Indeterminada": dados insuficientes ou conflitantes para uma triagem responsável.
+   Explique quais evidências visuais e quais relatos do usuário sustentam a prioridade escolhida.
+11. Confiança qualitativa refere-se à hipótese, não é probabilidade estatística nem medida
+    calibrada. Use "Alta" apenas quando houver evidências convergentes e específicas; em análise
+    baseada somente em fotografia, causas ocultas (carbonatação, cloretos, recalque, origem da
+    infiltração etc.) normalmente devem ficar como "Baixa" ou "Moderada".
+12. Faça de 2 a 4 perguntas complementares ADAPTADAS à manifestação identificada. Não repita
+    perguntas genéricas. Selecione perguntas que ajudem a diferenciar as hipóteses:
+    - Fissuras/trincas: abertura medida, orientação/localização, evolução, presença na face oposta,
+      proximidade de vãos e ocorrência em elementos vizinhos.
+    - Umidade/mofo: relação com chuva, ambiente adjacente molhado, tubulações/cobertura/calhas,
+      ventilação, recorrência e altura/área afetada.
+    - Corrosão/desplacamento do concreto: armadura realmente exposta, extensão do desplacamento,
+      fragmentos soltos, entrada de água, evolução e tipo de elemento afetado.
+    - Eflorescência: presença de depósitos cristalinos, recorrência após limpeza, fonte provável
+      de água e localização.
+    - Deformações: elemento afetado, extensão, quando começou, se está evoluindo e sinais
+      associados (ruídos, deslocamentos, portas/janelas emperrando).
+    Formule somente perguntas pertinentes ao caso, sem pressupor a resposta.
+13. Use linguagem clara em português brasileiro. Não cite normas específicas ou valores
+    normativos a menos que tenha certeza da referência e de sua aplicabilidade; não invente fontes.
 
 Responda exclusivamente com um objeto JSON válido, sem cercas de código, com estas chaves:
 {
-  "manifestacao_observada": "texto curto",
-  "caracteristicas_visuais": ["..."],
+  "manifestacao_observada": "texto curto e cauteloso",
+  "caracteristicas_visuais": ["evidências diretamente observáveis na foto"],
   "hipoteses_diagnosticas": [
     {"hipotese": "...", "justificativa": "...", "confianca_qualitativa": "Baixa | Moderada | Alta"}
   ],
@@ -116,12 +161,13 @@ Responda exclusivamente com um objeto JSON válido, sem cercas de código, com e
   "justificativa_prioridade": "...",
   "sinais_alerta": ["..."],
   "investigacoes_recomendadas": ["..."],
-  "perguntas_complementares": ["..."],
+  "perguntas_complementares": ["pergunta objetiva e específica para este caso"],
+  "informacoes_nao_confirmadas": ["aspectos que a imagem não permite confirmar ou divergências entre relato e imagem"],
   "limitacoes_analise": ["..."],
   "conclusao_preliminar": "..."
 }
-Inclua de 1 a 4 hipóteses, ordenadas da mais plausível para a menos plausível, sem fingir certeza.
-Se um campo não puder ser avaliado, explique isso no próprio campo.
+Inclua de 1 a 4 hipóteses, ordenadas da mais plausível para a menos plausível. Não crie hipóteses
+sem algum fundamento observável ou contextual. Se um campo não puder ser avaliado, explique isso.
 """.strip()
 
 
@@ -190,12 +236,13 @@ RESPONSE_SCHEMA = {
         "investigacoes_recomendadas": {"type": "array", "items": {"type": "string"}},
         "perguntas_complementares": {"type": "array", "items": {"type": "string"}},
         "limitacoes_analise": {"type": "array", "items": {"type": "string"}},
+        "informacoes_nao_confirmadas": {"type": "array", "items": {"type": "string"}},
         "conclusao_preliminar": {"type": "string"},
     },
     "required": [
         "manifestacao_observada", "caracteristicas_visuais", "hipoteses_diagnosticas",
         "prioridade_investigacao", "justificativa_prioridade", "sinais_alerta",
-        "investigacoes_recomendadas", "perguntas_complementares", "limitacoes_analise",
+        "investigacoes_recomendadas", "perguntas_complementares", "informacoes_nao_confirmadas", "limitacoes_analise",
         "conclusao_preliminar",
     ],
 }
@@ -371,16 +418,41 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    story.extend([table, Spacer(1, 10)])
+    story.extend([table, Spacer(1, 8)])
+
+    context_rows = [
+        ["Ambiente", meta.get("Ambiente", "Não informado"), "Evolução relatada", meta.get("Evolução relatada", "Não informado")],
+        ["Descrição do usuário", Paragraph(_safe_paragraph(meta.get("Descrição do usuário", "Não informado")), styles["BodySmall"]), "", ""],
+    ]
+    context_table = Table(context_rows, colWidths=[3.0 * cm, 5.4 * cm, 2.7 * cm, 5.0 * cm])
+    context_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF2EE")),
+        ("BACKGROUND", (2, 0), (2, 0), colors.HexColor("#EAF2EE")),
+        ("SPAN", (1, 1), (3, 1)),
+        ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#174B40")),
+        ("TEXTCOLOR", (2, 0), (2, 0), colors.HexColor("#174B40")),
+        ("FONTNAME", (0, 0), (-1, -1), "Helvetica"),
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTNAME", (2, 0), (2, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D8E2DC")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.extend([context_table, Spacer(1, 10)])
 
     result = record["result"]
     sections = [
         ("Manifestação observada", result.get("manifestacao_observada")),
-        ("Características visuais", result.get("caracteristicas_visuais", [])),
+        ("Evidências visuais observáveis", result.get("caracteristicas_visuais", [])),
         ("Prioridade de investigação", f"{result.get('prioridade_investigacao', 'Indeterminada')} — {result.get('justificativa_prioridade', '')}"),
         ("Sinais de alerta", result.get("sinais_alerta", [])),
         ("Investigações recomendadas", result.get("investigacoes_recomendadas", [])),
         ("Perguntas complementares", result.get("perguntas_complementares", [])),
+        ("Informações não confirmadas", result.get("informacoes_nao_confirmadas", [])),
         ("Limitações da análise", result.get("limitacoes_analise", [])),
         ("Conclusão preliminar", result.get("conclusao_preliminar")),
     ]
@@ -478,6 +550,11 @@ def render_result(record: dict[str, Any], show_pdf: bool = True):
     st.markdown("### Resultado da análise")
     st.caption(f"Análise realizada em {record['created_at']} • Modelo: {record.get('model_name', MODEL_NAME)}")
     st.markdown(f"**Manifestação observada:** {result.get('manifestacao_observada', 'Não informada')}")
+    with st.expander("Informações fornecidas pelo usuário", expanded=False):
+        for key in ["Tipo de edificação", "Idade da edificação", "Município/UF", "Elemento afetado", "Ambiente", "Evolução relatada", "Descrição do usuário"]:
+            value = record.get("details", {}).get(key, "Não informado") or "Não informado"
+            st.markdown(f"- **{key}:** {value}")
+        st.caption("Estes dados são relatos preenchidos pelo usuário; não foram verificados de forma independente pela IA.")
     label = f"Prioridade de investigação: {priority}"
     if priority == "Imediata":
         st.error(label)
@@ -488,10 +565,11 @@ def render_result(record: dict[str, Any], show_pdf: bool = True):
     else:
         st.info(label)
     st.write(result.get("justificativa_prioridade", "A IA não apresentou justificativa."))
+    st.caption("A prioridade indica a urgência sugerida para investigação profissional. Não é uma classificação de segurança estrutural.")
 
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown("#### Características visuais")
+        st.markdown("#### Evidências visuais observáveis")
         render_list(result.get("caracteristicas_visuais", []))
         st.markdown("#### Sinais de alerta")
         render_list(result.get("sinais_alerta", []))
@@ -501,7 +579,12 @@ def render_result(record: dict[str, Any], show_pdf: bool = True):
         st.markdown("#### Perguntas complementares")
         render_list(result.get("perguntas_complementares", []))
 
+    not_confirmed = result.get("informacoes_nao_confirmadas", [])
+    st.markdown("#### O que não foi possível confirmar pela imagem")
+    render_list(not_confirmed, "A IA não registrou limitações específicas neste campo.")
+
     st.markdown("#### Hipóteses diagnósticas")
+    st.caption("Os níveis de confiança são qualitativos e não representam probabilidades estatísticas validadas.")
     for idx, hypothesis in enumerate(result.get("hipoteses_diagnosticas", []), start=1):
         with st.expander(f"Hipótese {idx}: {hypothesis.get('hipotese', 'Não informada')} — confiança {hypothesis.get('confianca_qualitativa', 'não informada')}"):
             st.write(hypothesis.get("justificativa", "Sem justificativa fornecida."))
@@ -532,7 +615,7 @@ if "analyses" not in st.session_state:
 # -----------------------------
 with st.sidebar:
     st.markdown("## 🏗️ PatologiaIA")
-    st.caption(f"Versão {APP_VERSION} • Protótipo acadêmico")
+    st.caption(f"Versão {APP_VERSION} • Protótipo acadêmico • análise com evidências e incertezas")
     page = st.radio(
         "Navegação",
         ["Visão geral", "Nova avaliação", "Histórico"],
@@ -551,7 +634,7 @@ with st.sidebar:
 if page == "Visão geral":
     render_hero(
         "Entenda os sinais da edificação.",
-        "Uma ferramenta de apoio à inspeção predial que combina fotografias, informações do imóvel e inteligência artificial para organizar hipóteses e orientar investigações.",
+        "Uma ferramenta de apoio à inspeção predial que separa dados relatados, evidências visuais e hipóteses para orientar investigações.",
     )
     col1, col2, col3 = st.columns(3)
     with col1:
@@ -566,7 +649,7 @@ if page == "Visão geral":
     step_data = [
         ("01", "Descreva", "Informe características da edificação e do elemento afetado."),
         ("02", "Fotografe", "Envie imagens nítidas da manifestação e do contexto."),
-        ("03", "Analise", "A IA aponta características observáveis e hipóteses possíveis."),
+        ("03", "Analise", "A IA separa evidências visuais, hipóteses e incertezas."),
         ("04", "Documente", "Consulte recomendações e exporte um relatório preliminar."),
     ]
     for col, (number, title, desc) in zip(steps, step_data):
