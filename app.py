@@ -4,7 +4,8 @@ import base64
 import io
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -30,7 +31,7 @@ from xml.sax.saxutils import escape
 
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 MODEL_NAME = "gemini-3.5-flash-lite"
 FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
 try:
@@ -39,6 +40,24 @@ except PackageNotFoundError:
     GENAI_SDK_VERSION = "não identificada"
 MAX_IMAGES = 5
 MAX_IMAGE_MB = 8
+
+try:
+    LOCAL_TIMEZONE = ZoneInfo("America/Fortaleza")
+except Exception:
+    # Fallback for environments without an installed IANA time-zone database.
+    LOCAL_TIMEZONE = timezone(timedelta(hours=-3), name="UTC-03")
+
+
+def now_local() -> datetime:
+    """Return the current time in the user's configured local reference zone."""
+    return datetime.now(LOCAL_TIMEZONE)
+
+
+def display_value(value: Any) -> str:
+    """Avoid blank fields in the interface and exported reports."""
+    if value is None or not str(value).strip():
+        return "Não informado"
+    return str(value).strip()
 
 st.set_page_config(
     page_title=f"{APP_NAME} | Diagnóstico preliminar",
@@ -107,6 +126,21 @@ REGRAS OBRIGATÓRIAS:
 5. Diferencie manifestação aparente de causa. Ex.: manchas escuras podem ser compatíveis com
    umidade, mas a fotografia isolada não confirma fungos, infiltração, condensação ou sua origem.
    Armadura oxidada visível não permite medir perda de seção, confirmar carbonatação ou cloretos.
+5A. Diferencie rigorosamente o revestimento de argamassa do cobrimento de concreto:
+   - Perda de tinta ou desplacamento de argamassa/revestimento NÃO significa, por si só,
+     desplacamento do cobrimento de concreto.
+   - Só descreva perda do cobrimento de concreto quando a fotografia mostrar evidência visual
+     suficiente de que a própria matriz de concreto foi removida/destacada. Não use a exposição
+     aparente de uma superfície para presumir a profundidade ou o material removido.
+   - Se não for possível distinguir argamassa, camada de regularização e concreto na fotografia,
+     declare essa incerteza em "informacoes_nao_confirmadas" e evite afirmar perda de cobrimento.
+   - Não conclua que a armadura está exposta apenas porque o usuário escreveu "ferros à mostra";
+     trate isso como relato e descreva a evidência visual com cautela.
+5B. Identifique o elemento em campo separado do elemento informado pelo usuário. Em
+   "identificacao_visual_elemento", descreva somente o que a fotografia permite reconhecer
+   (por exemplo, elemento linear horizontal compatível com viga), sem confirmar função estrutural
+   ou tipologia quando faltar contexto. Se não for possível, escreva que não é possível identificar
+   com segurança o elemento apenas pela fotografia. Nunca copie automaticamente a seleção do usuário.
 6. Não estime capacidade resistente nem conclua estabilidade estrutural por fotografia.
 7. Se houver indícios visuais de perigo imediato (deformação acentuada, deslocamento importante,
    queda ou desprendimento ativo de fragmentos, colapso parcial, ou dano grave em elemento
@@ -153,6 +187,7 @@ REGRAS OBRIGATÓRIAS:
 Responda exclusivamente com um objeto JSON válido, sem cercas de código, com estas chaves:
 {
   "manifestacao_observada": "texto curto e cauteloso",
+  "identificacao_visual_elemento": "descrição visual independente do elemento, ou explicação de que não pode ser identificado com segurança",
   "caracteristicas_visuais": ["evidências diretamente observáveis na foto"],
   "hipoteses_diagnosticas": [
     {"hipotese": "...", "justificativa": "...", "confianca_qualitativa": "Baixa | Moderada | Alta"}
@@ -217,6 +252,7 @@ RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
         "manifestacao_observada": {"type": "string"},
+        "identificacao_visual_elemento": {"type": "string"},
         "caracteristicas_visuais": {"type": "array", "items": {"type": "string"}},
         "hipoteses_diagnosticas": {
             "type": "array",
@@ -240,7 +276,7 @@ RESPONSE_SCHEMA = {
         "conclusao_preliminar": {"type": "string"},
     },
     "required": [
-        "manifestacao_observada", "caracteristicas_visuais", "hipoteses_diagnosticas",
+        "manifestacao_observada", "identificacao_visual_elemento", "caracteristicas_visuais", "hipoteses_diagnosticas",
         "prioridade_investigacao", "justificativa_prioridade", "sinais_alerta",
         "investigacoes_recomendadas", "perguntas_complementares", "informacoes_nao_confirmadas", "limitacoes_analise",
         "conclusao_preliminar",
@@ -397,11 +433,12 @@ def build_pdf(record: dict[str, Any]) -> bytes:
 
     meta = record["details"]
     meta_rows = [
-        ["Data da análise", record["created_at"], "Modelo de IA", record.get("model_name", MODEL_NAME)],
-        ["Tipo de edificação", meta.get("Tipo de edificação", "Não informado"), "Elemento", meta.get("Elemento afetado", "Não informado")],
-        ["Idade aproximada", meta.get("Idade da edificação", "Não informado"), "Município/UF", meta.get("Município/UF", "Não informado")],
+        ["Data da análise (Fortaleza)", display_value(record.get("created_at")), "Modelo de IA", display_value(record.get("model_name", MODEL_NAME))],
+        ["Tipo de edificação", display_value(meta.get("Tipo de edificação")), "Elemento informado pelo usuário", display_value(meta.get("Elemento afetado"))],
+        ["Idade aproximada", display_value(meta.get("Idade da edificação")), "Município/UF", display_value(meta.get("Município/UF"))],
     ]
-    table = Table(meta_rows, colWidths=[3.0 * cm, 5.4 * cm, 2.7 * cm, 5.0 * cm])
+    meta_rows = [[Paragraph(escape(str(cell)), styles["BodySmall"]) for cell in row] for row in meta_rows]
+    table = Table(meta_rows, colWidths=[3.4 * cm, 4.7 * cm, 3.6 * cm, 5.7 * cm])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF2EE")),
         ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#EAF2EE")),
@@ -421,10 +458,20 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     story.extend([table, Spacer(1, 8)])
 
     context_rows = [
-        ["Ambiente", meta.get("Ambiente", "Não informado"), "Evolução relatada", meta.get("Evolução relatada", "Não informado")],
-        ["Descrição do usuário", Paragraph(_safe_paragraph(meta.get("Descrição do usuário", "Não informado")), styles["BodySmall"]), "", ""],
+        [
+            Paragraph("<b>Ambiente</b>", styles["BodySmall"]),
+            Paragraph(escape(display_value(meta.get("Ambiente"))), styles["BodySmall"]),
+            Paragraph("<b>Evolução relatada</b>", styles["BodySmall"]),
+            Paragraph(escape(display_value(meta.get("Evolução relatada"))), styles["BodySmall"]),
+        ],
+        [
+            Paragraph("<b>Descrição do usuário</b>", styles["BodySmall"]),
+            Paragraph(_safe_paragraph(display_value(meta.get("Descrição do usuário"))), styles["BodySmall"]),
+            "",
+            "",
+        ],
     ]
-    context_table = Table(context_rows, colWidths=[3.0 * cm, 5.4 * cm, 2.7 * cm, 5.0 * cm])
+    context_table = Table(context_rows, colWidths=[3.4 * cm, 5.1 * cm, 3.0 * cm, 4.6 * cm])
     context_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF2EE")),
         ("BACKGROUND", (2, 0), (2, 0), colors.HexColor("#EAF2EE")),
@@ -442,10 +489,19 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    story.extend([context_table, Spacer(1, 10)])
+    story.extend([context_table, Spacer(1, 5)])
+    story.append(Paragraph(
+        "O elemento acima foi informado pelo usuário e não representa confirmação independente de sua função estrutural.",
+        styles["BodySmall"],
+    ))
+    story.append(Spacer(1, 5))
 
     result = record["result"]
     sections = [
+        ("Identificação visual do elemento", result.get(
+            "identificacao_visual_elemento",
+            "Não foi possível identificar com segurança o tipo ou a função do elemento apenas pela fotografia."
+        )),
         ("Manifestação observada", result.get("manifestacao_observada")),
         ("Evidências visuais observáveis", result.get("caracteristicas_visuais", [])),
         ("Prioridade de investigação", f"{result.get('prioridade_investigacao', 'Indeterminada')} — {result.get('justificativa_prioridade', '')}"),
@@ -495,7 +551,7 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         styles["BodySmall"],
     ))
     story.append(Paragraph(
-        f"Gerado em {record['created_at']} pelo {APP_NAME} v{APP_VERSION}. "
+        f"Gerado em {record['created_at']} (horário de Fortaleza, UTC−3) pelo {APP_NAME} v{APP_VERSION}. "
         f"Modelo: {record.get('model_name', MODEL_NAME)}. SDK google-genai: {GENAI_SDK_VERSION}.",
         styles["Italic"],
     ))
@@ -548,13 +604,20 @@ def render_result(record: dict[str, Any], show_pdf: bool = True):
         "Indeterminada": "secondary",
     }
     st.markdown("### Resultado da análise")
-    st.caption(f"Análise realizada em {record['created_at']} • Modelo: {record.get('model_name', MODEL_NAME)}")
-    st.markdown(f"**Manifestação observada:** {result.get('manifestacao_observada', 'Não informada')}")
+    st.caption(f"Análise realizada em {record['created_at']} (horário de Fortaleza, UTC−3) • Modelo: {record.get('model_name', MODEL_NAME)}")
     with st.expander("Informações fornecidas pelo usuário", expanded=False):
         for key in ["Tipo de edificação", "Idade da edificação", "Município/UF", "Elemento afetado", "Ambiente", "Evolução relatada", "Descrição do usuário"]:
-            value = record.get("details", {}).get(key, "Não informado") or "Não informado"
-            st.markdown(f"- **{key}:** {value}")
+            value = display_value(record.get("details", {}).get(key))
+            label = "Elemento afetado (informado pelo usuário)" if key == "Elemento afetado" else key
+            st.markdown(f"- **{label}:** {value}")
         st.caption("Estes dados são relatos preenchidos pelo usuário; não foram verificados de forma independente pela IA.")
+    st.markdown("#### Identificação visual do elemento")
+    st.write(display_value(result.get(
+        "identificacao_visual_elemento",
+        "Não foi possível identificar com segurança o tipo ou a função do elemento apenas pela fotografia."
+    )))
+    st.caption("A identificação visual é independente da opção de elemento selecionada pelo usuário e não confirma, por si só, a função estrutural.")
+    st.markdown(f"**Manifestação observada:** {display_value(result.get('manifestacao_observada'))}")
     label = f"Prioridade de investigação: {priority}"
     if priority == "Imediata":
         st.error(label)
@@ -732,17 +795,18 @@ elif page == "Nova avaliação":
                 details = {
                     "Tipo de edificação": building_type,
                     "Idade da edificação": building_age,
-                    "Município/UF": city,
+                    "Município/UF": display_value(city),
                     "Elemento afetado": element,
                     "Ambiente": environment,
                     "Evolução relatada": history,
-                    "Descrição do usuário": description,
+                    "Descrição do usuário": display_value(description),
                 }
-                with st.spinner("Analisando as imagens com Gemini 3.5 Flash-Lite. Se houver indisponibilidade, tentaremos o modelo reserva..."):
+                with st.spinner(f"Analisando as imagens com {MODEL_NAME}. Se houver indisponibilidade, tentaremos o modelo reserva..."):
                     result, model_used = analyze_with_gemini(api_key, prepared_photos, details)
+                analysis_time = now_local()
                 record = {
-                    "id": datetime.now().strftime("%Y%m%d_%H%M%S"),
-                    "created_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                    "id": analysis_time.strftime("%Y%m%d_%H%M%S"),
+                    "created_at": analysis_time.strftime("%d/%m/%Y %H:%M"),
                     "details": details,
                     "result": result,
                     "photos": stored_photos,
