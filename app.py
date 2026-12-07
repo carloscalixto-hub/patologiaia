@@ -34,7 +34,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.5.1"
+APP_VERSION = "0.5.2"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -1310,6 +1310,22 @@ st.markdown(
       .metric-value { color: #153e35; font-family: 'Manrope',sans-serif; font-size: 1.35rem; font-weight: 800; }
       .disclaimer { background: #fff8e8; border: 1px solid #f1dfb3; padding: .85rem 1rem; border-radius: 11px; color: #634e1e; font-size: .86rem; }
       [data-testid="stSidebar"] { background: #f5f8f6; }
+      .patologiaia-main-nav-label {
+        color: #174b40; font-size: .72rem; font-weight: 800;
+        letter-spacing: .10em; text-transform: uppercase;
+        margin: .15rem 0 .3rem 0;
+      }
+      div[role="radiogroup"] { gap: .45rem; flex-wrap: wrap; }
+      div[role="radiogroup"] label {
+        border: 1px solid #dce6e1; border-radius: 999px;
+        padding: .35rem .8rem; background: #ffffff;
+      }
+      .patologiaia-main-footer {
+        margin-top: 2rem; padding: .85rem 0 .35rem 0;
+        border-top: 1px solid #dce6e1; color: #64736d;
+        font-size: .72rem; line-height: 1.5;
+      }
+      .patologiaia-main-footer strong { color: #174b40; }
       .patologiaia-sidebar-footer {
         position: sticky;
         bottom: 0;
@@ -1558,15 +1574,25 @@ def render_result(record: dict[str, Any], api_key: str | None, show_followup: bo
 if "analyses" not in st.session_state:
     st.session_state.analyses = []
 
+# Navegação principal fora da barra lateral. Assim, as páginas continuam
+# acessíveis mesmo quando o usuário recolhe/oculta a barra lateral do Streamlit.
+st.markdown(
+    f'<div class="patologiaia-main-nav-label">PatologiaIA • versão {APP_VERSION} • Menu principal</div>',
+    unsafe_allow_html=True,
+)
+page = st.radio(
+    "Navegação principal",
+    ["Visão geral", "Nova avaliação", "Histórico", "Base técnica", "Método e limites"],
+    horizontal=True,
+    label_visibility="collapsed",
+    key="navigation_page",
+)
+st.divider()
+
 with st.sidebar:
     st.markdown("## 🏗️ PatologiaIA")
     st.caption(f"Versão {APP_VERSION} • Protótipo acadêmico")
-    page = st.radio(
-        "Navegação",
-        ["Visão geral", "Nova avaliação", "Histórico", "Base técnica", "Método e limites"],
-        label_visibility="collapsed",
-        key="navigation_page",
-    )
+    st.caption("A navegação também está disponível no topo da página principal.")
     st.divider()
     st.markdown("**Modelos de IA**")
     st.caption(f"Principal: {PRIMARY_MODEL}\n\nAlternativo: {FALLBACK_MODEL}\n\n{MODEL_POLICY_NOTE}")
@@ -1879,5 +1905,14 @@ st.sidebar.markdown(
     Modelo alternativo: {FALLBACK_MODEL}<br>
     Biblioteca: google-genai {SDK_VERSION}
     </div>""",
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    f'''<div class="patologiaia-main-footer">
+    <strong>PatologiaIA v{APP_VERSION}</strong> • Base técnica: {KNOWLEDGE_BASE_REVIEWED}<br>
+    Modelo principal: {PRIMARY_MODEL} • Alternativo: {FALLBACK_MODEL} • Biblioteca google-genai: {SDK_VERSION}<br>
+    Ferramenta de apoio acadêmico; não substitui inspeção presencial ou avaliação por profissional habilitado.
+    </div>''',
     unsafe_allow_html=True,
 )
