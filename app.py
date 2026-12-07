@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.8.1"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -1380,7 +1380,7 @@ st.markdown(
     <style>
       @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
       html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; font-size: 18px; }
-      .block-container { padding-top: 1.8rem; padding-bottom: 3rem; max-width: 1320px; }
+      .block-container { padding-top: 4.2rem !important; padding-bottom: 3rem; max-width: 1320px; }
       h1, h2, h3 { font-family: 'Manrope', sans-serif; letter-spacing: -0.025em; }
       .hero { background: linear-gradient(120deg,#123b34 0%,#1d6656 100%); padding: 1.8rem 2rem; border-radius: 20px; color: #fff; margin-bottom: 1.2rem; }
       .hero h1 { color: #fff; font-size: 2.15rem; margin: 0 0 .35rem 0; }
@@ -1400,7 +1400,7 @@ st.markdown(
       .patologiaia-main-nav-label {
         color: #174b40; font-size: .82rem; font-weight: 800;
         letter-spacing: .10em; text-transform: uppercase;
-        margin: .15rem 0 .3rem 0;
+        margin: .65rem 0 .75rem 0; padding-top: .25rem;
       }
       div[role="radiogroup"] { gap: .45rem; flex-wrap: wrap; }
       div[role="radiogroup"] label {
