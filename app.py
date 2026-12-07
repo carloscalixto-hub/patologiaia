@@ -34,7 +34,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -1310,6 +1310,24 @@ st.markdown(
       .metric-value { color: #153e35; font-family: 'Manrope',sans-serif; font-size: 1.35rem; font-weight: 800; }
       .disclaimer { background: #fff8e8; border: 1px solid #f1dfb3; padding: .85rem 1rem; border-radius: 11px; color: #634e1e; font-size: .86rem; }
       [data-testid="stSidebar"] { background: #f5f8f6; }
+      .patologiaia-sidebar-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 999;
+        margin-top: .85rem;
+        padding: .8rem .65rem .55rem .65rem;
+        background: #f5f8f6;
+        border-top: 1px solid #dce6e1;
+        color: #53645d;
+        font-size: .70rem;
+        line-height: 1.45;
+      }
+      .patologiaia-sidebar-footer strong {
+        display: block;
+        color: #174b40;
+        font-size: .78rem;
+        margin-bottom: .12rem;
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -1853,4 +1871,13 @@ elif page == "Método e limites":
     st.markdown("### Validação acadêmica")
     st.write("Para avaliar qualidade, compare as análises com casos de referência previamente documentados e, idealmente, revisados por profissional habilitado. Registre acertos, erros, incertezas e casos em que a imagem não permite classificação.")
 
-st.sidebar.caption(f"PatologiaIA v{APP_VERSION} • Base técnica {KNOWLEDGE_BASE_REVIEWED} • Principal: {PRIMARY_MODEL} • Reserva: {FALLBACK_MODEL} • google-genai: {SDK_VERSION}")
+st.sidebar.markdown(
+    f"""<div class="patologiaia-sidebar-footer">
+    <strong>PatologiaIA v{APP_VERSION}</strong>
+    Base técnica: {KNOWLEDGE_BASE_REVIEWED}<br>
+    Modelo principal: {PRIMARY_MODEL}<br>
+    Modelo alternativo: {FALLBACK_MODEL}<br>
+    Biblioteca: google-genai {SDK_VERSION}
+    </div>""",
+    unsafe_allow_html=True,
+)
