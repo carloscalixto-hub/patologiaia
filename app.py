@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.8.3"
+APP_VERSION = "0.8.4"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -811,18 +811,32 @@ REGRAS OBRIGATÓRIAS:
     - Deixe explícito quando uma fonte for estrangeira, complementar ou tiver status não definitivo.
 17. Não use como evidência elementos que só apareçam no relato. Não apresente suposição sobre material,
     estrutura ou causa como fato visual.
-18. Dê protagonismo ao diagnóstico preliminar: `diagnostico_principal` deve nomear a manifestação mais
-    provável em linguagem direta, sem declarar certeza. Diferencie a manifestação observada das
-    `possiveis_causas` e das `possiveis_consequencias`; não trate consequência como já existente.
+18. Dê protagonismo ao diagnóstico preliminar e diferencie claramente três níveis:
+    - `manifestacao_observada`: descreva o que a fotografia efetivamente mostra, sem atribuir causa.
+    - `diagnostico_principal`: apresente a hipótese diagnóstica mais plausível em linguagem direta e
+      tecnicamente específica, usando qualificadores como "possível" ou "compatível com" quando necessário.
+      Não repita apenas a descrição visual nem use expressões vagas como "alteração no material" quando
+      houver evidências suficientes para formular uma hipótese mais informativa. Se as evidências forem
+      insuficientes, declare que a identificação permanece inconclusiva, sem inventar uma causa.
+    - `possiveis_causas` e `possiveis_consequencias`: mantenha causas como hipóteses e consequências como
+      riscos possíveis, nunca como danos já comprovados.
+    Exemplo para madeira com furos e pó: manifestação observada = "pequenos orifícios e resíduos finos na
+    superfície da madeira"; diagnóstico principal = "possível ataque de insetos xilófagos, como brocas,
+    ainda sem confirmação de atividade atual". Adapte sempre ao que a imagem realmente sustenta.
 19. Forneça `orientacoes_imediatas` com 2 a 5 ações práticas, seguras e específicas para o caso, dirigidas
     ao leigo. Inclua apenas ações que possam ser feitas sem risco e sem ferramentas especiais. Em
     `evitar_fazer`, liste intervenções ou comportamentos que o usuário não deve realizar. Nunca recomende
     reparo estrutural, remoção de partes, aplicação de produtos ou acesso a locais perigosos por leigos.
-    - Madeira com furos e pó: orientar a fotografar a condição inicial, registrar a localização e observar
-      se há reaparecimento de resíduos sem tocar, raspar ou perfurar a peça; se for seguro e sem manipular
-      a madeira, pode-se limpar apenas o pó solto do entorno durante a limpeza habitual e verificar depois
-      se surgem novos resíduos. Não recomendar inseticida, verniz, óleo, lixamento ou tratamento químico
-      sem identificação da causa e orientação especializada. Não afirmar infestação ativa apenas pela foto.
+    - Madeira com furos e pó: orientar primeiro a fotografar a condição inicial e registrar a localização
+      dos resíduos. Recomendar observar visualmente, nos dias seguintes, se surgem novos resíduos, sem tocar,
+      raspar, escovar, perfurar ou cortar a peça. Não orientar a limpar diretamente os furos ou a madeira;
+      se houver pó solto em uma superfície adjacente e a limpeza puder ser feita sem contato com a peça nem
+      exposição ao pó, a pessoa pode fazer a limpeza habitual com cuidado, sem levantar poeira. Não afirmar
+      infestação ativa apenas pela foto. Não recomendar inseticida, verniz, óleo, lixamento ou tratamento
+      químico sem identificação da causa e orientação especializada.
+    - Se também houver fissura na madeira, registre-a como evidência separada e explique que a fotografia
+      não permite determinar sua profundidade, origem ou efeito na resistência; inclua-a na avaliação
+      profissional, sem atribuí-la automaticamente aos insetos.
     - Não recomendar ventilação, secagem ou controle de umidade como solução universal: só fazê-lo quando
       houver indícios ou relato de umidade relevante e explicar a relação com o caso.
     - Se a peça puder ter função estrutural, orientar a evitar sobrecarga e solicitar avaliação profissional;
@@ -1228,17 +1242,22 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     def section(title: str, content: Any, *, compact: bool = False):
         if content in (None, "", []):
             return
-        story.append(Paragraph(escape(title), styles["PA_Section"]))
+        heading_style = styles["PA_Label"] if compact else styles["PA_Section"]
+        body_style = styles["PA_Small"] if compact else styles["PA_Body"]
+        story.append(Paragraph(escape(title), heading_style))
         if isinstance(content, (list, tuple)):
             for item in content:
                 if str(item).strip():
                     story.append(Paragraph("• " + escape(str(item)), styles["PA_List"]))
         else:
-            story.append(Paragraph(escape(str(content)).replace("\n", "<br/>"), styles["PA_Body"]))
+            story.append(Paragraph(escape(str(content)).replace("\n", "<br/>"), body_style))
 
     # Diagnóstico e orientação são o núcleo do relatório: aparecem antes dos detalhes técnicos.
     diagnosis = result.get("diagnostico_principal") or result.get("manifestacao_observada")
     section("DIAGNÓSTICO PRELIMINAR", diagnosis)
+    manifestation = result.get("manifestacao_observada")
+    if manifestation and str(manifestation).strip() and str(manifestation).strip() != str(diagnosis).strip():
+        section("MANIFESTAÇÃO OBSERVADA NA IMAGEM", manifestation, compact=True)
     simple = result.get("explicacao_simples") or result.get("conclusao_preliminar")
     section("EM LINGUAGEM SIMPLES", simple)
     section("POSSÍVEIS CAUSAS", result.get("possiveis_causas", []))
