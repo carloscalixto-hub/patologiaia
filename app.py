@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.8.2"
+APP_VERSION = "0.8.3"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -708,6 +708,17 @@ def normalize_result(result: dict[str, Any], photo_names: list[str] | None = Non
     allowed_priorities = {"Rotineira", "Programada", "Prioritária", "Imediata", "Indeterminada"}
     if normalized["prioridade_investigacao"] not in allowed_priorities:
         normalized["prioridade_investigacao"] = "Indeterminada"
+
+    # Corrige erros ortográficos recorrentes sem alterar o conteúdo técnico.
+    def _clean_report_text(value):
+        if isinstance(value, str):
+            return value.replace("Progessão", "Progressão").replace("progessão", "progressão")
+        if isinstance(value, list):
+            return [_clean_report_text(item) for item in value]
+        if isinstance(value, dict):
+            return {key: _clean_report_text(item) for key, item in value.items()}
+        return value
+    normalized = _clean_report_text(normalized)
     return normalized
 
 
@@ -807,6 +818,15 @@ REGRAS OBRIGATÓRIAS:
     ao leigo. Inclua apenas ações que possam ser feitas sem risco e sem ferramentas especiais. Em
     `evitar_fazer`, liste intervenções ou comportamentos que o usuário não deve realizar. Nunca recomende
     reparo estrutural, remoção de partes, aplicação de produtos ou acesso a locais perigosos por leigos.
+    - Madeira com furos e pó: orientar a fotografar a condição inicial, registrar a localização e observar
+      se há reaparecimento de resíduos sem tocar, raspar ou perfurar a peça; se for seguro e sem manipular
+      a madeira, pode-se limpar apenas o pó solto do entorno durante a limpeza habitual e verificar depois
+      se surgem novos resíduos. Não recomendar inseticida, verniz, óleo, lixamento ou tratamento químico
+      sem identificação da causa e orientação especializada. Não afirmar infestação ativa apenas pela foto.
+    - Não recomendar ventilação, secagem ou controle de umidade como solução universal: só fazê-lo quando
+      houver indícios ou relato de umidade relevante e explicar a relação com o caso.
+    - Se a peça puder ter função estrutural, orientar a evitar sobrecarga e solicitar avaliação profissional;
+      não pedir que o usuário teste resistência, pressione ou suba na estrutura.
 20. Separe `nivel_gravidade` (aparência/extensão visual: baixa, moderada, elevada ou indeterminada),
     `prioridade_investigacao` (prazo sugerido para avaliação) e `risco_seguranca` (sem indício visual
     claro, potencial não descartado, sinais preocupantes ou indeterminado). Explique que gravidade visual
@@ -1121,7 +1141,7 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=A4, rightMargin=1.7 * cm, leftMargin=1.7 * cm,
-        topMargin=1.65 * cm, bottomMargin=1.55 * cm,
+        topMargin=1.4 * cm, bottomMargin=1.3 * cm,
         title="Relatório preliminar - PatologiaIA", author="PatologiaIA",
     )
     styles = getSampleStyleSheet()
@@ -1133,11 +1153,11 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     muted = colors.HexColor("#64736D")
     styles.add(ParagraphStyle(name="PA_Title", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=21, leading=25, textColor=colors.white, alignment=TA_LEFT, spaceAfter=3))
     styles.add(ParagraphStyle(name="PA_Subtitle", parent=styles["Normal"], fontName="Helvetica", fontSize=9.5, leading=13, textColor=colors.HexColor("#E4F0EA")))
-    styles.add(ParagraphStyle(name="PA_Section", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=green, spaceBefore=8, spaceAfter=3.5, keepWithNext=True))
-    styles.add(ParagraphStyle(name="PA_Body", parent=styles["BodyText"], fontName="Helvetica", fontSize=10.2, leading=14.5, textColor=ink, spaceAfter=3))
-    styles.add(ParagraphStyle(name="PA_Small", parent=styles["BodyText"], fontName="Helvetica", fontSize=8.8, leading=11.5, textColor=muted, spaceAfter=3))
+    styles.add(ParagraphStyle(name="PA_Section", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=11.5, leading=13.5, textColor=green, spaceBefore=6, spaceAfter=2.5, keepWithNext=True))
+    styles.add(ParagraphStyle(name="PA_Body", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.8, leading=13.1, textColor=ink, spaceAfter=2))
+    styles.add(ParagraphStyle(name="PA_Small", parent=styles["BodyText"], fontName="Helvetica", fontSize=8.4, leading=10.5, textColor=muted, spaceAfter=2))
     styles.add(ParagraphStyle(name="PA_Label", parent=styles["BodyText"], fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=green, spaceAfter=1))
-    styles.add(ParagraphStyle(name="PA_List", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.8, leading=13.5, leftIndent=10, firstLineIndent=-7, textColor=ink, spaceAfter=3))
+    styles.add(ParagraphStyle(name="PA_List", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.4, leading=12.2, leftIndent=10, firstLineIndent=-7, textColor=ink, spaceAfter=2))
     styles.add(ParagraphStyle(name="PA_Ref", parent=styles["BodyText"], fontName="Helvetica", fontSize=7.8, leading=10, textColor=muted, spaceAfter=3))
 
     result = record.get("result", {}) or {}
@@ -1287,6 +1307,8 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     unknowns = as_list(result.get("informacoes_nao_confirmadas", []))
     limits = as_list(result.get("limitacoes_analise", []))
     combined_limits = list(dict.fromkeys([str(x) for x in unknowns + limits if str(x).strip()]))
+    # O PDF resume limitações repetidas; a lista integral continua disponível na tela do aplicativo.
+    combined_limits = combined_limits[:5]
     section("O QUE NÃO FOI POSSÍVEL CONFIRMAR", combined_limits)
 
     # Perguntas e respostas só aparecem quando já houve complementação pelo usuário.
@@ -1316,11 +1338,8 @@ def build_pdf(record: dict[str, Any]) -> bytes:
             ]))
             story.append(gallery)
 
-    # Nota técnica compacta; referências detalhadas permanecem na área Base técnica do aplicativo.
-    selected_topics = [t for t in get_knowledge_entries_by_id(record.get("knowledge_item_ids", [])) if t.get("category") != "Método de inspeção"]
-    if selected_topics:
-        topics_text = "; ".join(escape(t["title"]) for t in selected_topics)
-        story.append(Paragraph("<b>Contexto técnico disponibilizado à IA:</b> " + topics_text + ". A seleção não representa validação do diagnóstico.", styles["PA_Small"]))
+    # A seleção de temas técnicos permanece consultável na área Base técnica do aplicativo.
+    # Ela não é necessária no PDF voltado ao usuário e poderia gerar uma página final quase vazia.
 
 
     def footer(canvas, _doc):
