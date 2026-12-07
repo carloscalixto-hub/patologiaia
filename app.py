@@ -34,7 +34,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.4.1"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-4-hydrogen"
 MAX_IMAGES = 5
@@ -94,19 +94,61 @@ TECHNICAL_SOURCES: dict[str, dict[str, str]] = {
         "scope": "Referência normativa para perícias de engenharia; não transforma o resultado automatizado em perícia ou laudo.",
         "kind": "Norma técnica — consultar texto integral no catálogo ABNT.",
     },
+    "ABNT_NBR_15575_1_2025": {
+        "title": "ABNT NBR 15575-1:2025 — Edificações habitacionais — Desempenho — Parte 1: Requisitos gerais",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. ABNT NBR 15575-1:2025 — Edificações habitacionais — Desempenho — Parte 1: Requisitos gerais. Rio de Janeiro: ABNT, 2025.",
+        "url": "https://www.abntcatalogo.com.br/",
+        "scope": "Referência de desempenho para edificações habitacionais. Não fornece, por si só, diagnóstico da causa de uma manifestação observada em fotografia; consultar o texto integral e a aplicabilidade ao sistema em análise.",
+        "kind": "Norma técnica listada no catálogo oficial da ABNT.",
+    },
+    "ABNT_NBR_15575_3_2021": {
+        "title": "ABNT NBR 15575-3:2021 — Edificações habitacionais — Desempenho — Parte 3: Requisitos para os sistemas de pisos",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. ABNT NBR 15575-3:2021 — Edificações habitacionais — Desempenho — Parte 3: Requisitos para os sistemas de pisos. Rio de Janeiro: ABNT, 2021.",
+        "url": "https://www.abntcatalogo.com.br/",
+        "scope": "Referência de desempenho de sistemas de pisos em edificações habitacionais. Não estabelece diagnóstico visual automático nem substitui projeto, inspeção ou ensaios.",
+        "kind": "Norma técnica listada no catálogo oficial da ABNT.",
+    },
+    "ABNT_NBR_15575_4_2025": {
+        "title": "ABNT NBR 15575-4:2025 — Edificações habitacionais — Desempenho — Parte 4: Sistemas de vedações verticais internas e externas",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. ABNT NBR 15575-4:2025 — Edificações habitacionais — Desempenho — Parte 4: Sistemas de vedações verticais internas e externas. Rio de Janeiro: ABNT, 2025.",
+        "url": "https://www.abntcatalogo.com.br/",
+        "scope": "Referência de desempenho de vedações verticais em edificações habitacionais. A análise do PatologiaIA não verifica atendimento a requisitos normativos.",
+        "kind": "Norma técnica listada no catálogo oficial da ABNT.",
+    },
+    "ABNT_NBR_15575_5_2025": {
+        "title": "ABNT NBR 15575-5:2025 — Edificações habitacionais — Desempenho — Parte 5: Sistemas de coberturas",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. ABNT NBR 15575-5:2025 — Edificações habitacionais — Desempenho — Parte 5: Sistemas de coberturas. Rio de Janeiro: ABNT, 2025.",
+        "url": "https://www.abntcatalogo.com.br/",
+        "scope": "Referência de desempenho dos sistemas de coberturas em edificações habitacionais. Não permite identificar a origem de uma infiltração sem investigação específica.",
+        "kind": "Norma técnica listada no catálogo oficial da ABNT.",
+    },
+    "ABNT_NBR_15575_6_2021": {
+        "title": "ABNT NBR 15575-6:2021 — Edificações habitacionais — Desempenho — Parte 6: Sistemas hidrossanitários",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. ABNT NBR 15575-6:2021 — Edificações habitacionais — Desempenho — Parte 6: Sistemas hidrossanitários. Rio de Janeiro: ABNT, 2021.",
+        "url": "https://www.abntcatalogo.com.br/",
+        "scope": "Referência de desempenho de sistemas hidrossanitários em edificações habitacionais. Não confirma vazamentos a partir de manchas ou fotografias.",
+        "kind": "Norma técnica listada no catálogo oficial da ABNT.",
+    },
+    "ABNT_NBR_17170_2022": {
+        "title": "ABNT NBR 17170:2022 — Edificações — Garantias — Prazos recomendados e diretrizes",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE NORMAS TÉCNICAS. ABNT NBR 17170:2022 — Edificações — Garantias — Prazos recomendados e diretrizes. Rio de Janeiro: ABNT, 2022.",
+        "url": "https://www.abntcatalogo.com.br/",
+        "scope": "Referência para diretrizes de garantias e registros de ocorrências durante períodos de garantia. Não deve ser utilizada pelo agente para decidir automaticamente se uma manifestação está coberta por garantia ou atribuir responsabilidade.",
+        "kind": "Norma técnica listada no catálogo oficial da ABNT.",
+    },
     "DNIT_IPR_709_2026": {
-        "title": "Manual de Inspeção de Pontes — Publicação IPR-709, 3ª edição (2026)",
-        "citation": "BRASIL. Departamento Nacional de Infraestrutura de Transportes. Manual de Inspeção de Pontes. 3. ed. Brasília: DNIT/IPR, Publicação IPR-709, 2026.",
-        "url": "https://www.gov.br/dnit/pt-br/assuntos/planejamento-e-pesquisa/ipr/coletanea-de-manuais/publicacao_ipr_709_manual_de_inspecao_de_pontes.pdf/%40%40download/file",
-        "scope": "Manual voltado a pontes. Seus princípios de registro e observação de concreto são usados apenas como referência técnica complementar, não como regra específica para edificações comuns.",
-        "kind": "Manual público de órgão federal.",
+        "title": "Projeto de revisão do Manual de Inspeção de Pontes — Publicação IPR-709, 3ª edição (2026)",
+        "citation": "BRASIL. Departamento Nacional de Infraestrutura de Transportes. Projeto de revisão do Manual de Inspeção de Pontes. 3. ed. (projeto disponibilizado em consulta pública). Brasília: DNIT/IPR, Publicação IPR-709, 2026.",
+        "url": "https://brasilparticipativo.presidencia.gov.br/processes/consultapublicainspecaodepontes",
+        "scope": "Documento de revisão de manual voltado a pontes. A página oficial consultada informa consulta pública encerrada em 09/05/2026, com análise das contribuições. A situação de publicação final deve ser confirmada no DNIT. Usar apenas como referência complementar, nunca como regra específica para edificações comuns.",
+        "kind": "Projeto de revisão disponibilizado em consulta pública; status final a confirmar.",
     },
     "ABRACO_CORROSAO_2026": {
-        "title": "Recomendação Técnica: Corrosão de Armaduras em Estruturas de Concreto — Avaliação, Diagnóstico, Causas, Prevenção e Controle (2026)",
-        "citation": "ASSOCIAÇÃO BRASILEIRA DE CORROSÃO. Recomendação técnica: corrosão de armaduras em estruturas de concreto — avaliação, diagnóstico, causas, prevenção e controle. 2026.",
+        "title": "Corrosão de armaduras em estruturas de concreto — avaliação, diagnóstico, causas, prevenção e controle",
+        "citation": "ASSOCIAÇÃO BRASILEIRA DE CORROSÃO. Corrosão de armaduras em estruturas de concreto: avaliação, diagnóstico, causas, prevenção e controle. ABRACO-RT-CAC-001-R01, versão 01/01/2025. A entidade informa que, desde abril de 2026, seus documentos passaram a ser denominados Recomendações Técnicas.",
         "url": "https://abraco.org.br/src/uploads/2026/03/ABRACO-RT-CAC-001.pdf",
-        "scope": "Documento técnico de referência para mecanismos de corrosão, carbonatação, cloretos e métodos de investigação.",
-        "kind": "Recomendação técnica pública.",
+        "scope": "Documento técnico de referência para mecanismos de corrosão, carbonatação, cloretos e métodos de investigação. A própria ABRACO ressalta que o uso requer conhecimento e experiência e deve ser realizado por profissionais competentes.",
+        "kind": "Recomendação técnica pública — identificação ABRACO-RT-CAC-001-R01.",
     },
     "ACI_CRACKS_FAQ": {
         "title": "American Concrete Institute — Do we always need to repair cracked concrete?",
@@ -166,6 +208,35 @@ TECHNICAL_SOURCES: dict[str, dict[str, str]] = {
     },
 }
 
+
+# Situação editorial das referências consultadas em 06/12/2026.
+# O status é informação de curadoria, não avaliação de conformidade normativa.
+SOURCE_STATUS: dict[str, str] = {
+    "ABNT_NBR_16747_2020": "Norma ABNT identificada; confirmar edição, emendas e situação atual diretamente no catálogo ABNT antes de aplicar.",
+    "ABNT_NBR_6118_2026": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "ABNT_NBR_13752_2024": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "DNIT_IPR_709_2026": "Projeto de revisão submetido a consulta pública, encerrada em 09/05/2026; publicação final não confirmada nesta curadoria.",
+    "ABRACO_CORROSAO_2026": "Documento público ABRACO-RT-CAC-001-R01, versão 01/01/2025; a associação informa nova denominação editorial a partir de abril de 2026.",
+    "ACI_CRACKS_FAQ": "Página técnica pública de associação profissional; referência complementar internacional.",
+    "CBPAT_UFES_CORROSAO_2018": "Artigo de congresso publicado em 2018, com resumo e metadados disponíveis no portal do CBPAT.",
+    "UFC_BANDEIRA_2024": "Dissertação de mestrado em acesso aberto no repositório institucional da UFC.",
+    "EPA_MOISTURE_MOLD": "Guia público de órgão governamental dos Estados Unidos; orientação geral, não norma brasileira.",
+    "NIH_EFFLORESCENCE_2017": "Boletim técnico público de órgão governamental dos Estados Unidos; referência complementar.",
+    "BIA_EFFLORESCENCE_2019": "Nota técnica de associação setorial; referência complementar sobre alvenaria.",
+    "NBR16747_REVISAO_2026": "Notícia secundária sobre consulta normativa; não constitui norma publicada nem fonte primária da ABNT.",
+    "ABECE_NBR6118_2026": "Notícia de associação técnica; usada apenas para contextualizar a atualização, não substitui o catálogo nem o texto da ABNT.",
+    "ABNT_NBR_15575_1_2025": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "ABNT_NBR_15575_3_2021": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "ABNT_NBR_15575_4_2025": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "ABNT_NBR_15575_5_2025": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "ABNT_NBR_15575_6_2021": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+    "ABNT_NBR_17170_2022": "Listada no catálogo oficial da ABNT em 06/12/2026.",
+}
+
+
+def source_status(source_id: str) -> str:
+    return SOURCE_STATUS.get(source_id, "Situação editorial não verificada nesta revisão; conferir a fonte original.")
+
 KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
     "inspecao_geral": {
         "title": "Inspeção visual e registro de anomalias",
@@ -183,7 +254,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não emitir laudo, perícia, decisão de interdição, conclusão de segurança ou especificação de reparo.",
             "O Manual DNIT IPR-709 é voltado a pontes; seus princípios sobre inspeção de concreto são apenas referências complementares para o protótipo.",
         ],
-        "sources": ["ABNT_NBR_16747_2020", "DNIT_IPR_709_2026", "ABNT_NBR_13752_2024"],
+        "sources": ["ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024", "ABNT_NBR_17170_2022"],
     },
     "fissuras": {
         "title": "Fissuras e trincas",
@@ -202,7 +273,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não determinar a causa apenas pela orientação visual nem aplicar um limite universal de abertura sem considerar projeto, material, exposição e norma aplicável.",
             "Não classificar segurança estrutural pela fotografia.",
         ],
-        "sources": ["DNIT_IPR_709_2026", "ACI_CRACKS_FAQ", "ABRACO_CORROSAO_2026", "ABNT_NBR_6118_2026"],
+        "sources": ["ACI_CRACKS_FAQ", "ABNT_NBR_16747_2020", "ABNT_NBR_6118_2026"],
     },
     "corrosao_armaduras": {
         "title": "Corrosão de armaduras em concreto armado",
@@ -221,7 +292,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não afirmar carbonatação, presença de cloretos, taxa de corrosão ou perda de seção com base apenas em fotografia.",
             "Não pedir que leigos toquem, removam concreto, limpem armaduras ou realizem ensaios em partes instáveis.",
         ],
-        "sources": ["ABRACO_CORROSAO_2026", "CBPAT_UFES_CORROSAO_2018", "UFC_BANDEIRA_2024", "DNIT_IPR_709_2026"],
+        "sources": ["ABRACO_CORROSAO_2026", "CBPAT_UFES_CORROSAO_2018", "UFC_BANDEIRA_2024"],
     },
     "umidade_mofo": {
         "title": "Umidade, infiltração, condensação e crescimento biológico",
@@ -240,7 +311,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não identificar espécie de fungo ou risco médico pela imagem; encaminhar dúvidas de saúde a profissional de saúde.",
             "Não recomendar apenas pintura ou selagem sem investigar e corrigir a origem da umidade.",
         ],
-        "sources": ["EPA_MOISTURE_MOLD", "ABNT_NBR_16747_2020"],
+        "sources": ["EPA_MOISTURE_MOLD", "ABNT_NBR_15575_1_2025", "ABNT_NBR_15575_4_2025", "ABNT_NBR_15575_5_2025", "ABNT_NBR_15575_6_2021"],
     },
     "eflorescencia_lixiviacao": {
         "title": "Eflorescência e lixiviação",
@@ -258,7 +329,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
         "cautions": [
             "Não concluir a origem do sal nem recomendar limpeza agressiva sem identificar material e causa; procedimentos inadequados podem danificar a superfície.",
         ],
-        "sources": ["NIH_EFFLORESCENCE_2017", "BIA_EFFLORESCENCE_2019", "ABRACO_CORROSAO_2026"],
+        "sources": ["NIH_EFFLORESCENCE_2017", "BIA_EFFLORESCENCE_2019", "ABNT_NBR_15575_4_2025"],
     },
     "desplacamento_revestimento": {
         "title": "Desplacamento de revestimentos e possível perda do cobrimento",
@@ -277,7 +348,102 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não declarar perda do cobrimento de concreto quando a fotografia só demonstra perda de tinta ou argamassa; explicitar a incerteza.",
             "Não orientar o usuário a bater, remover ou puxar partes soltas por conta própria.",
         ],
-        "sources": ["ABRACO_CORROSAO_2026", "DNIT_IPR_709_2026", "ABNT_NBR_16747_2020"],
+        "sources": ["ABNT_NBR_15575_3_2021", "ABNT_NBR_15575_4_2025", "ABRACO_CORROSAO_2026", "ABNT_NBR_16747_2020"],
+    },
+    "alvenaria_vedacoes": {
+        "title": "Alvenarias e sistemas de vedação vertical",
+        "category": "Alvenaria e vedação",
+        "keywords": ["alvenaria", "bloco ceramico", "bloco de concreto", "tijolo", "parede de vedacao", "parede", "encunhamento", "verga", "contraverga", "junta de encontro", "interface parede pilar", "interface alvenaria estrutura", "deslocamento de parede", "separacao entre parede e pilar"],
+        "principles": [
+            "Manifestações em alvenarias podem envolver fissuração, movimentação diferencial, falhas de ligação, umidade, deformações de suporte ou defeitos de execução; a aparência isolada não identifica a causa.",
+            "É necessário diferenciar vedação, parede estrutural, revestimento e interface com elementos de concreto. A função estrutural não deve ser inferida apenas pela fotografia.",
+            "A localização em cantos de vãos, encontros entre materiais, juntas e regiões de apoio é relevante para orientar a investigação, mas não prova um mecanismo específico."
+        ],
+        "investigation": [
+            "Registrar padrão, posição, extensão e abertura das fissuras; verificar proximidade de vãos, encontros com pilares/vigas, juntas, vergas, contravergas e histórico de reformas.",
+            "Comparar com projetos e detalhes construtivos e solicitar avaliação presencial quando houver evolução, deslocamento ou dúvida sobre a função da parede."
+        ],
+        "cautions": [
+            "Não afirmar que uma parede é estrutural ou apenas de vedação sem documentação ou verificação profissional.",
+            "Não atribuir fissura de alvenaria automaticamente a recalque, falta de verga ou movimentação estrutural."
+        ],
+        "sources": ["ABNT_NBR_15575_4_2025", "ABNT_NBR_16747_2020", "ACI_CRACKS_FAQ", "NIH_EFFLORESCENCE_2017"],
+    },
+    "coberturas_estanqueidade": {
+        "title": "Coberturas, fachadas e estanqueidade à água",
+        "category": "Envoltória e infiltrações",
+        "keywords": ["telhado", "telha", "cobertura", "calha", "rufo", "rufos", "cumeeira", "laje exposta", "laje impermeabilizada", "manta", "impermeabilizacao", "impermeabilização", "goteira", "infiltracao pela cobertura", "infiltração pela cobertura", "fachada", "junta de fachada", "esquadria", "janela", "peitoril", "pingadeira", "estanqueidade"],
+        "principles": [
+            "Manchas e umidade em tetos ou paredes podem estar relacionadas à entrada de água pela cobertura, fachada, esquadrias, juntas, rufos ou tubulações; a posição da mancha não localiza necessariamente o ponto de entrada.",
+            "A avaliação de estanqueidade depende do sistema construtivo, dos detalhes de arremate, da exposição à chuva e de inspeção das interfaces e drenagens.",
+            "Normas de desempenho de coberturas e vedações são referências para consulta profissional; o protótipo não verifica atendimento a requisitos normativos."
+        ],
+        "investigation": [
+            "Relacionar o aparecimento das manchas a períodos de chuva, direção do vento, uso de áreas molhadas e histórico de manutenção.",
+            "Inspecionar, por profissional habilitado, calhas, rufos, juntas, arremates, esquadrias, caimentos, pontos de drenagem e sistema de impermeabilização."
+        ],
+        "cautions": [
+            "Não indicar a origem exata da infiltração apenas pela posição da mancha interna.",
+            "Não recomendar acesso de leigos a telhados, fachadas, bordas de laje ou áreas elevadas."
+        ],
+        "sources": ["ABNT_NBR_15575_1_2025", "ABNT_NBR_15575_4_2025", "ABNT_NBR_15575_5_2025", "EPA_MOISTURE_MOLD", "ABNT_NBR_17170_2022"],
+    },
+    "pisos_revestimentos": {
+        "title": "Pisos e revestimentos cerâmicos",
+        "category": "Sistemas de pisos e acabamentos",
+        "keywords": ["piso", "pisos", "ceramica", "cerâmica", "porcelanato", "azulejo", "placa ceramica", "placa cerâmica", "rejunte", "som cavo", "oco no piso", "descolamento do piso", "piso estufado", "piso levantado", "junta de movimentacao", "junta de movimentação", "rodape", "rodapé"],
+        "principles": [
+            "Destacamento, fissuração, desgaste, manchas e falhas de rejunte podem ter causas distintas, como movimentações, umidade, aderência insuficiente, deformação do suporte ou condições de uso.",
+            "Uma fotografia pode mostrar peças deslocadas ou fissuradas, mas não confirma aderência insuficiente nem a extensão de áreas ocas; essas verificações exigem inspeção apropriada.",
+            "A ABNT NBR 15575-3 trata de desempenho de sistemas de pisos em edificações habitacionais; sua consulta não substitui a especificação e a avaliação do sistema real."
+        ],
+        "investigation": [
+            "Registrar tipo de peça, localização, padrão das fissuras, juntas, área afetada, contato com água e histórico de reformas ou substituições.",
+            "A avaliação de som cavo, aderência, regularidade e condições do substrato deve ser definida e executada por profissional competente; não orientar o usuário a golpear peças soltas."
+        ],
+        "cautions": [
+            "Não concluir falha de aderência apenas pela aparência da superfície.",
+            "Distinguir camada de acabamento, argamassa de assentamento, contrapiso e elemento estrutural."
+        ],
+        "sources": ["ABNT_NBR_15575_3_2021", "ABNT_NBR_15575_1_2025", "ABNT_NBR_16747_2020"],
+    },
+    "instalacoes_hidrossanitarias": {
+        "title": "Manifestações associadas a instalações hidrossanitárias",
+        "category": "Instalações e vazamentos",
+        "keywords": ["instalacao hidrossanitaria", "instalação hidrossanitária", "tubulacao", "tubulação", "cano", "prumada", "ramal", "registro", "ralo", "esgoto", "agua fria", "água fria", "agua quente", "água quente", "vazamento", "vazando", "vazamento de agua", "vazamento de água", "tubo", "conexao hidraulica", "conexão hidráulica", "caixa acoplada"],
+        "principles": [
+            "Manchas, gotejamento, perda de pressão ou umidade próxima a instalações podem estar associados a vazamentos, condensação, falhas de vedação ou outras fontes; a fotografia não confirma a origem.",
+            "A localização de tubulações, o uso simultâneo de pontos, a recorrência e a relação com chuva ou operação dos equipamentos ajudam a orientar a investigação.",
+            "A ABNT NBR 15575-6 é referência de desempenho para sistemas hidrossanitários em edificações habitacionais; não é um método de localização automática de vazamentos."
+        ],
+        "investigation": [
+            "Registrar quando a manifestação aparece, se varia com o uso de pontos hidráulicos, se há medidores em movimento sem consumo aparente e se existem ambientes molhados adjacentes.",
+            "A investigação pode exigir inspeção de conexões, testes de estanqueidade e instrumentos de detecção, executados por profissional habilitado."
+        ],
+        "cautions": [
+            "Não afirmar vazamento sem evidências ou teste; diferenciar condensação e infiltração externa quando possível.",
+            "Não orientar abertura de paredes, pisos ou tubulações por leigos."
+        ],
+        "sources": ["ABNT_NBR_15575_6_2021", "ABNT_NBR_15575_1_2025", "EPA_MOISTURE_MOLD"],
+    },
+    "deterioracao_concreto": {
+        "title": "Deterioração do concreto e defeitos de concretagem",
+        "category": "Concreto e matriz cimentícia",
+        "keywords": ["concreto", "desagregacao", "desagregação", "esfarelamento", "ninho de brita", "bicheira", "segregacao", "segregação", "falha de concretagem", "porosidade aparente", "erosao", "erosão", "abrasao", "abrasão", "desgaste superficial", "lixiviacao", "lixiviação", "lasqueamento", "escalonamento do concreto"],
+        "principles": [
+            "Aparência porosa, agregado exposto, cavidades, perda superficial e fissuração podem decorrer de defeitos de execução, ação ambiental, desgaste, lixiviação ou outros mecanismos; a fotografia não identifica automaticamente a causa.",
+            "É importante distinguir defeitos superficiais, perda de cobrimento e deterioração em profundidade. A extensão e a profundidade do dano precisam ser avaliadas presencialmente.",
+            "A presença de armadura exposta ou material solto aumenta a necessidade de investigação, mas não permite estimar resistência residual ou capacidade resistente."
+        ],
+        "investigation": [
+            "Mapear a área, registrar distribuição e profundidade aparente, verificar se há armadura exposta, umidade, agentes ambientais e histórico de execução.",
+            "Ensaios e prospecções devem ser escolhidos por profissional habilitado de acordo com a hipótese; referências de inspeção de pontes do DNIT têm escopo específico e são apenas complementares para edificações comuns."
+        ],
+        "cautions": [
+            "Não confundir agregado graúdo exposto por perda de pasta com armadura corroída ou simples perda de pintura/revestimento.",
+            "Não estimar resistência do concreto nem capacidade estrutural a partir de fotografia."
+        ],
+        "sources": ["ABNT_NBR_6118_2026", "ABRACO_CORROSAO_2026", "CBPAT_UFES_CORROSAO_2018", "DNIT_IPR_709_2026"],
     },
     "deformacao_recalque": {
         "title": "Deformações, deslocamentos e possíveis recalques",
@@ -293,7 +459,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
         "cautions": [
             "Não estimar flecha, recalque, capacidade resistente ou estabilidade por fotografia sem escala e medições.",
         ],
-        "sources": ["DNIT_IPR_709_2026", "ABNT_NBR_6118_2026", "ABNT_NBR_16747_2020"],
+        "sources": ["ABNT_NBR_6118_2026", "ABNT_NBR_16747_2020", "ACI_CRACKS_FAQ"],
     },
 }
 
@@ -305,23 +471,29 @@ def normalize_search_text(value: Any) -> str:
 
 
 def select_knowledge_entries(details: dict[str, Any]) -> list[dict[str, Any]]:
-    """Retrieve a small set of paraphrased local references using user-entered terms."""
-    search_text = normalize_search_text(" ".join(str(v) for v in details.values()))
+    """Retrieve the general topic plus relevant themes from descriptive user fields.
+
+    This is keyword retrieval, not automatic image classification. It deliberately uses
+    the user-selected element and their description rather than age, city or other metadata.
+    """
+    search_fields = [details.get("Elemento afetado", ""), details.get("Descrição do usuário", "")]
+    search_text = normalize_search_text(" ".join(str(value) for value in search_fields))
     scored: list[tuple[int, str, dict[str, Any]]] = []
     for entry_id, entry in KNOWLEDGE_BASE.items():
         if entry_id == "inspecao_geral":
             continue
-        score = sum(1 for keyword in entry.get("keywords", []) if normalize_search_text(keyword) in search_text)
-        if score:
-            scored.append((score, entry_id, entry))
+        matched = sum(
+            1 for keyword in entry.get("keywords", [])
+            if normalize_search_text(keyword) and normalize_search_text(keyword) in search_text
+        )
+        if matched:
+            scored.append((matched, entry_id, entry))
     scored.sort(key=lambda item: (-item[0], item[1]))
-    # General inspection is always included; up to three most relevant subjects follow it.
+    # Includes the general inspection topic and up to four specific themes.
     selected = [KNOWLEDGE_BASE["inspecao_geral"]]
-    selected_ids = {"inspecao_geral"}
-    for _, entry_id, entry in scored[:3]:
-        if entry_id not in selected_ids:
+    for _, _, entry in scored[:4]:
+        if entry not in selected:
             selected.append(entry)
-            selected_ids.add(entry_id)
     return selected
 
 
@@ -344,7 +516,7 @@ def knowledge_source_ids(entries: list[dict[str, Any]]) -> list[str]:
         for source_id in entry.get("sources", []):
             if source_id in TECHNICAL_SOURCES and source_id not in ordered:
                 ordered.append(source_id)
-    return ordered[:8]
+    return ordered[:12]
 
 
 def format_knowledge_context(entries: list[dict[str, Any]]) -> str:
@@ -359,7 +531,16 @@ def format_knowledge_context(entries: list[dict[str, Any]]) -> str:
             blocks.append("Investigação complementar possível:\n" + "\n".join(f"- {item}" for item in entry["investigation"]))
         if entry.get("cautions"):
             blocks.append("Limites e cautelas:\n" + "\n".join(f"- {item}" for item in entry["cautions"]))
-        blocks.append("IDs de fontes disponíveis neste tema: " + ", ".join(entry.get("sources", [])))
+        source_lines = []
+        for source_id in entry.get("sources", []):
+            source = TECHNICAL_SOURCES.get(source_id)
+            if source:
+                source_lines.append(
+                    f"- {source_id}: {source['title']} | tipo: {source['kind']} | "
+                    f"status: {source_status(source_id)} | escopo: {source['scope']}"
+                )
+        if source_lines:
+            blocks.append("FONTES ASSOCIADAS A ESTE RESUMO (metadados editoriais; não equivalem a citações verificadas):\n" + "\n".join(source_lines))
     return "\n".join(blocks)
 
 
@@ -367,7 +548,9 @@ def get_source_metadata(source_ids: list[str] | None) -> list[tuple[str, dict[st
     items: list[tuple[str, dict[str, str]]] = []
     for source_id in source_ids or []:
         if source_id in TECHNICAL_SOURCES:
-            items.append((source_id, TECHNICAL_SOURCES[source_id]))
+            source = dict(TECHNICAL_SOURCES[source_id])
+            source["status"] = source_status(source_id)
+            items.append((source_id, source))
     return items
 
 
@@ -391,13 +574,17 @@ def normalize_result(result: dict[str, Any]) -> dict[str, Any]:
     list_fields = [
         "caracteristicas_visuais", "sinais_alerta", "investigacoes_recomendadas",
         "perguntas_complementares", "informacoes_nao_confirmadas", "limitacoes_analise",
-        "fontes_tecnicas_utilizadas",
+        "fontes_tecnicas_indicadas",
     ]
     for key in string_fields:
         value = normalized.get(key)
         normalized[key] = str(value).strip() if value not in (None, "") else "Não informado pela IA."
     for key in list_fields:
         normalized[key] = as_list(normalized.get(key))
+    # Compatibility with records produced before v0.4.1.
+    if not normalized.get("fontes_tecnicas_indicadas") and normalized.get("fontes_tecnicas_utilizadas"):
+        normalized["fontes_tecnicas_indicadas"] = as_list(normalized.get("fontes_tecnicas_utilizadas"))
+    normalized.pop("fontes_tecnicas_utilizadas", None)
     hypotheses = normalized.get("hipoteses_diagnosticas", [])
     clean_hypotheses: list[dict[str, str]] = []
     if isinstance(hypotheses, list):
@@ -418,8 +605,10 @@ def normalize_result(result: dict[str, Any]) -> dict[str, Any]:
 
 SYSTEM_PROMPT = """
 Você é o PatologiaIA, um assistente de apoio à inspeção predial e à Engenharia Civil.
-Produza uma ANÁLISE PRELIMINAR, educativa e tecnicamente prudente, usando as fotografias e
-as informações fornecidas pelo usuário.
+Produza uma ANÁLISE PRELIMINAR, educativa e tecnicamente prudente, usando as fotografias,
+as informações fornecidas pelo usuário e os resumos técnicos pertinentes disponibilizados.
+O escopo é abrangente: fissuras, alvenarias, concreto, corrosão, umidade, eflorescência,
+revestimentos, pisos, coberturas, instalações e deformações. Não restrinja a análise à corrosão.
 
 PRINCÍPIO CENTRAL: não transforme possibilidade em fato. Separe rigorosamente o que o usuário
 informou, o que é diretamente observável na imagem e o que é apenas hipótese.
@@ -479,12 +668,19 @@ REGRAS OBRIGATÓRIAS:
      do elemento; não solicite que leigos toquem armaduras ou partes instáveis.
    - Eflorescência: depósitos cristalinos, recorrência, fonte de água e localização.
    - Deformações: elemento afetado, extensão, início, evolução, ruídos e deslocamentos associados.
+   - Alvenarias/vedações: posição em relação a vãos, encontros com pilares/vigas, juntas e reformas recentes.
+   - Coberturas/fachadas: relação com chuva/vento, calhas, rufos, esquadrias, juntas e histórico de manutenção.
+   - Pisos/revestimentos: tipo de peça, área afetada, juntas, contato com água e histórico de substituição; não pedir teste por impacto ao usuário.
+   - Instalações hidrossanitárias: relação com uso de pontos, tubulações próximas, recorrência e vazamentos relatados.
+   - Deterioração do concreto: distribuição, profundidade aparente, armadura exposta, umidade e histórico de execução.
 13. Use português brasileiro claro. Não cite normas específicas ou valores normativos sem certeza.
 14. Use a base técnica local fornecida como CONTEXTO GERAL, nunca como confirmação do que aparece na fotografia.
-    - Não invente referências, normas, números de cláusula ou limites.
-    - Se indicar fontes efetivamente utilizadas, use somente os IDs apresentados na base técnica; caso contrário, retorne lista vazia.
+    - Os temas são recuperados por palavras-chave dos campos Elemento afetado e Descrição do usuário; isso não é classificação automática da imagem.
+    - Não invente referências, normas, números de cláusula, valores ou limites.
+    - Em fontes_tecnicas_indicadas, use somente IDs fornecidos nos resumos técnicos desta solicitação. Essa indicação automática não prova consulta ao documento integral nem constitui citação verificada.
+    - Se nenhuma fonte for diretamente pertinente, retorne lista vazia.
     - Não apresente resumos como se fossem o texto integral de uma norma.
-    - Deixe explícito quando uma referência tem escopo específico (por exemplo, manual de pontes ou guia estrangeiro).
+    - Deixe explícito quando uma referência tem escopo específico, estrangeiro ou status editorial não definitivo (por exemplo, projeto de manual em consulta pública).
 
 Responda exclusivamente com JSON válido conforme o esquema fornecido. Inclua de 1 a 4 hipóteses,
 ordenadas da mais plausível para a menos plausível. Não invente hipóteses sem fundamento contextual.
@@ -527,14 +723,14 @@ RESPONSE_SCHEMA = {
         "informacoes_nao_confirmadas": {"type": "array", "items": {"type": "string"}},
         "limitacoes_analise": {"type": "array", "items": {"type": "string"}},
         "conclusao_preliminar": {"type": "string"},
-        "fontes_tecnicas_utilizadas": {"type": "array", "items": {"type": "string"}},
+        "fontes_tecnicas_indicadas": {"type": "array", "items": {"type": "string"}},
     },
     "required": [
         "manifestacao_observada", "identificacao_visual_elemento", "caracteristicas_visuais",
         "hipoteses_diagnosticas", "prioridade_investigacao", "justificativa_prioridade",
         "sinais_alerta", "investigacoes_recomendadas", "perguntas_complementares",
         "informacoes_nao_confirmadas", "limitacoes_analise", "conclusao_preliminar",
-        "fontes_tecnicas_utilizadas",
+        "fontes_tecnicas_indicadas",
     ],
 }
 
@@ -639,8 +835,9 @@ def _build_interaction_input(
     if knowledge_entries:
         prompt += "\n\n" + format_knowledge_context(knowledge_entries)
         prompt += (
-            "\n\nAo preencher fontes_tecnicas_utilizadas, indique apenas IDs das fontes acima "
-            "que contribuíram diretamente para a fundamentação geral; se nenhuma for pertinente, use []."
+            "\n\nAo preencher fontes_tecnicas_indicadas, indique somente IDs das fontes acima que pareçam pertinentes ao contexto técnico. "
+            "Essa é uma indicação automática de pertinência, não prova de consulta ao documento integral ou citação verificada. "
+            "Se nenhuma for pertinente, use []."
         )
     if extra_context:
         prompt += "\n\nCONTEXTO COMPLEMENTAR PARA REAVALIAÇÃO:\n" + extra_context
@@ -702,8 +899,8 @@ def analyze_with_gemini(
     allowed_source_ids = set(knowledge_source_ids(selected_knowledge))
 
     def clean_source_ids(result: dict[str, Any]) -> dict[str, Any]:
-        result["fontes_tecnicas_utilizadas"] = [
-            source_id for source_id in as_list(result.get("fontes_tecnicas_utilizadas", []))
+        result["fontes_tecnicas_indicadas"] = [
+            source_id for source_id in as_list(result.get("fontes_tecnicas_indicadas", []))
             if source_id in allowed_source_ids
         ][:6]
         return result
@@ -824,24 +1021,35 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     add_section("Limitações da análise", result.get("limitacoes_analise", []))
     add_section("Conclusão preliminar", result.get("conclusao_preliminar"))
 
+    selected_topics = get_knowledge_entries_by_id(record.get("knowledge_item_ids", []))
+    story.append(Paragraph("Temas técnicos disponibilizados à IA", styles["SectionPA"]))
+    story.append(Paragraph(
+        "Os resumos foram selecionados por palavras-chave dos campos Elemento afetado e Descrição do usuário. A seleção é textual, não uma classificação automática da fotografia.",
+        styles["SmallPA"],
+    ))
+    for topic in selected_topics:
+        story.append(Paragraph(f"• {escape(topic['title'])}", styles["ReferencePA"]))
+
     selected_sources = get_source_metadata(record.get("knowledge_source_ids", []))
     if selected_sources:
-        story.append(Paragraph("Base técnica mobilizada", styles["SectionPA"]))
+        story.append(Paragraph("Fontes associadas aos resumos disponibilizados", styles["SectionPA"]))
         story.append(Paragraph(
-            "Fontes públicas disponibilizadas como contexto técnico à IA. A presença nesta lista não significa que a fonte confirme o diagnóstico específico; consulte o documento integral e avalie sua aplicabilidade.",
+            "Esta lista indica referências associadas aos resumos enviados como contexto. Não significa que cada documento integral tenha sido consultado pelo modelo nem que confirme o diagnóstico. Confira status e escopo antes de citar academicamente.",
             styles["SmallPA"],
         ))
         for source_id, source in selected_sources:
             line = (
-                f"<b>[{escape(source_id)}]</b> {escape(source['citation'])} "
-                f"<link href=\"{escape(source['url'])}\" color=\"#17624F\">Acessar fonte</link>"
+                f"<b>[{escape(source_id)}]</b> {escape(source['citation'])}<br/>"
+                f"<i>Status/escopo:</i> {escape(source['status'])} "
+                f"<link href=\"{escape(source['url'])}\" color=\"#17624F\">Abrir fonte</link>"
             )
             story.append(Paragraph(line, styles["ReferencePA"]))
 
-    cited_ids = [sid for sid in result.get("fontes_tecnicas_utilizadas", []) if sid in TECHNICAL_SOURCES]
-    if cited_ids:
-        cited_names = ", ".join(cited_ids)
-        story.append(Paragraph(f"<b>Fontes indicadas pelo modelo:</b> {escape(cited_names)}", styles["ReferencePA"]))
+    indicated_ids = [sid for sid in result.get("fontes_tecnicas_indicadas", []) if sid in TECHNICAL_SOURCES]
+    if indicated_ids:
+        indicated_names = ", ".join(indicated_ids)
+        story.append(Paragraph(f"<b>IDs de fontes indicados pelo modelo como pertinentes:</b> {escape(indicated_names)}", styles["ReferencePA"]))
+        story.append(Paragraph("Indicação automática do modelo, não rastreamento auditável de leitura ou citação. A pertinência deve ser conferida no documento original.", styles["SmallPA"]))
 
     followup_answers = record.get("followup_answers", {})
     if followup_answers:
@@ -1079,16 +1287,23 @@ def render_result(record: dict[str, Any], api_key: str | None, show_followup: bo
     with st.expander("Limitações desta análise"):
         render_list(result.get("limitacoes_analise", []))
 
+    selected_topics = get_knowledge_entries_by_id(record.get("knowledge_item_ids", []))
+    with st.expander("Temas técnicos disponibilizados à IA", expanded=False):
+        st.caption("A recuperação é feita por termos dos campos Elemento afetado e Descrição do usuário. Não é uma classificação automática da imagem.")
+        for topic in selected_topics:
+            st.markdown(f"- **{topic['title']}**")
+
     selected_sources = get_source_metadata(record.get("knowledge_source_ids", []))
     if selected_sources:
-        with st.expander("Base técnica mobilizada nesta análise", expanded=False):
-            st.caption("Resumos técnicos locais foram enviados à IA como contexto. As fontes abaixo não confirmam, por si só, as hipóteses deste caso.")
+        with st.expander("Fontes associadas aos resumos disponibilizados", expanded=False):
+            st.caption("Estas referências estão associadas aos resumos enviados como contexto. Isso não prova que o modelo tenha consultado o documento integral nem que a fonte confirme o diagnóstico.")
             for source_id, source in selected_sources:
-                st.markdown(f"- **[{source_id}] {source['title']}** — {source['kind']} ([abrir fonte]({source['url']}))")
-    cited_ids = [sid for sid in result.get("fontes_tecnicas_utilizadas", []) if sid in TECHNICAL_SOURCES]
-    if cited_ids:
-        with st.expander("Fontes que o modelo indicou como utilizadas", expanded=False):
-            for source_id in cited_ids:
+                st.markdown(f"- **[{source_id}] {source['title']}** — {source['kind']}  \n  *Status/escopo:* {source['status']}  \n  [Abrir fonte]({source['url']})")
+    indicated_ids = [sid for sid in result.get("fontes_tecnicas_indicadas", []) if sid in TECHNICAL_SOURCES]
+    if indicated_ids:
+        with st.expander("Fontes indicadas pelo modelo como pertinentes", expanded=False):
+            st.caption("Indicação automática de pertinência. Não é registro auditável de consulta ou citação; confira cada documento antes de utilizá-lo academicamente.")
+            for source_id in indicated_ids:
                 source = TECHNICAL_SOURCES[source_id]
                 st.markdown(f"- **{source_id}** — [{source['title']}]({source['url']})")
 
@@ -1282,7 +1497,7 @@ elif page == "Nova avaliação":
         if matched_topics:
             st.info("A base técnica local poderá apoiar esta análise em: " + "; ".join(matched_topics) + ".")
         else:
-            st.caption("A base técnica geral de inspeção será disponibilizada como contexto; não foi identificada uma categoria específica a partir dos campos preenchidos.")
+            st.caption("A base técnica geral de inspeção será disponibilizada como contexto. Descreva os sinais observados sem tentar dar um diagnóstico: a seleção de temas é textual, não uma classificação automática da fotografia.")
 
     st.markdown("#### 3. Privacidade e análise")
     st.markdown(
@@ -1378,7 +1593,8 @@ elif page == "Base técnica":
         '<div class="disclaimer"><b>Como interpretar esta base:</b> os textos abaixo são sínteses e paráfrases de fontes identificadas. Não reproduzem normas na íntegra, não substituem a leitura dos documentos originais e não confirmam a causa de uma manifestação em uma fotografia específica.</div>',
         unsafe_allow_html=True,
     )
-    st.caption(f"Última revisão documental: {KNOWLEDGE_BASE_REVIEWED}. A aplicabilidade das referências deve ser conferida pelo profissional responsável.")
+    st.caption(f"Última revisão documental: {KNOWLEDGE_BASE_REVIEWED}. A base contém {len(KNOWLEDGE_BASE)} temas e {len(TECHNICAL_SOURCES)} referências cadastradas; a aplicabilidade das referências deve ser conferida pelo profissional responsável.")
+    st.info("A recuperação dos temas é feita por palavras-chave dos campos preenchidos, não por classificação automática das imagens. ‘Fontes associadas’ são referências ligadas editorialmente ao resumo; ‘fontes indicadas pelo modelo’ são sugestões automáticas e precisam de conferência humana.")
     for entry_id, entry in KNOWLEDGE_BASE.items():
         with st.expander(entry["title"], expanded=False):
             st.markdown("**Síntese técnica**")
@@ -1389,20 +1605,25 @@ elif page == "Base técnica":
             if entry.get("cautions"):
                 st.markdown("**Limites e cautelas**")
                 render_list(entry.get("cautions", []))
-            st.markdown("**Fontes associadas**")
+            st.markdown("**Fontes associadas e situação editorial**")
             for source_id in entry.get("sources", []):
                 source = TECHNICAL_SOURCES.get(source_id)
                 if source:
-                    st.markdown(f"- **{source_id} — {source['title']}** ([abrir fonte]({source['url']}))")
+                    st.markdown(
+                        f"- **{source_id} — {source['title']}** ([abrir fonte]({source['url']}))  \n"
+                        f"  *{source['kind']}*  \n"
+                        f"  *Situação:* {source_status(source_id)}"
+                    )
     st.markdown("### Referências normativas para consulta profissional")
     st.markdown(
-        "- **ABNT NBR 6118:2026 — Projeto de estruturas de concreto.** O catálogo oficial da ABNT lista a edição 2026; a ABECE noticiou que a Emenda 1/2026, junto à edição 2023, equivale à NBR 6118:2026. Consulte o texto oficial antes de aplicar qualquer requisito. "
-        "([Catálogo ABNT](https://www.abntcatalogo.com.br/)) ([notícia ABECE](https://site.abece.com.br/nbr-6118-tem-emenda-publicada-pela-abnt/))\n"
-        "- **ABNT NBR 16747:2020 — Inspeção predial.** Em 30/11/2026, notícia setorial baseada na Consulta Nacional da ABNT informou projetos de emenda e partes em consulta até 18/01/2027; projeto em consulta não é norma publicada. Confirme a situação atual no catálogo oficial. "
-        "([Catálogo ABNT](https://www.abntcatalogo.com.br/)) ([informação sobre a consulta](https://obrascheck.com.br/noticias/nbr-16747-inspecao-predial-2026))\n"
-        "- **ABNT NBR 13752:2024 — Perícias de engenharia na construção civil.** Referência para consulta do profissional; o PatologiaIA não emite perícia ou laudo. ([Catálogo ABNT](https://www.abntcatalogo.com.br/))"
+        "- **ABNT NBR 6118:2026 — Projeto de estruturas de concreto.** Referência para projeto e avaliação de estruturas de concreto; consulte o texto oficial e verifique a edição aplicável. ([Catálogo ABNT](https://www.abntcatalogo.com.br/))\n"
+        "- **ABNT NBR 16747:2020 — Inspeção predial.** Referência de procedimento para inspeção predial. A situação de emendas e revisões deve ser confirmada diretamente no catálogo oficial; notícias sobre consulta pública não são normas publicadas. ([Catálogo ABNT](https://www.abntcatalogo.com.br/))\n"
+        "- **ABNT NBR 13752:2024 — Perícias de engenharia na construção civil.** Referência para trabalhos periciais; o PatologiaIA não emite perícia ou laudo. ([Catálogo ABNT](https://www.abntcatalogo.com.br/))\n"
+        "- **ABNT NBR 15575 — Edificações habitacionais — Desempenho.** A base cadastra as partes 1:2025 (requisitos gerais), 3:2021 (sistemas de pisos), 4:2025 (sistemas de vedações verticais), 5:2025 (sistemas de coberturas) e 6:2021 (sistemas hidrossanitários). A aplicabilidade depende do tipo de edificação, sistema e edição vigente. ([Catálogo ABNT](https://www.abntcatalogo.com.br/))\n"
+        "- **ABNT NBR 17170:2022 — Edificações — Garantias — Prazos recomendados e diretrizes.** Referência para consulta de garantias e registros; o aplicativo não decide cobertura de garantia nem responsabilidade. ([Catálogo ABNT](https://www.abntcatalogo.com.br/))\n"
+        "- **DNIT/IPR-709 — Projeto de revisão do Manual de Inspeção de Pontes, 3ª edição (2026).** Foi disponibilizado para consulta pública, encerrada em 09/05/2026; sua publicação final não está confirmada nesta curadoria. É específico para pontes e aparece apenas como referência complementar em tema de deterioração do concreto. ([Consulta pública oficial](https://brasilparticipativo.presidencia.gov.br/processes/consultapublicainspecaodepontes))"
     )
-    st.caption("O aplicativo não reproduz o conteúdo integral das normas ABNT. A consulta, aquisição e verificação da edição vigente devem ser feitas diretamente com a ABNT.")
+    st.caption("O aplicativo não reproduz o conteúdo integral das normas ABNT. A presença de uma referência não significa que todos os seus requisitos se apliquem ao caso. Consulte o catálogo e os documentos integrais antes de qualquer aplicação profissional ou citação acadêmica.")
 
 elif page == "Método e limites":
     render_hero("Método, privacidade e limites", "Entenda como o PatologiaIA organiza a análise e quais conclusões não pode fornecer.", "TRANSPARÊNCIA")
@@ -1413,13 +1634,15 @@ elif page == "Método e limites":
         "3. **Hipóteses:** são apresentadas possíveis causas, com confiança qualitativa não calibrada.\n"
         "4. **Triagem:** a prioridade sugere urgência de investigação profissional; não é avaliação de segurança.\n"
         "5. **Complementação:** o usuário pode responder às perguntas geradas e solicitar reavaliação.\n"
-        "6. **Base técnica:** o sistema recupera resumos locais relacionados aos termos informados e os envia como contexto à IA; as referências mobilizadas ficam registradas.\n"
+        "6. **Base técnica:** o sistema recupera resumos locais relacionados aos termos dos campos Elemento afetado e Descrição do usuário. A recuperação é textual, não classificação automática da imagem. O PDF separa temas enviados, fontes associadas aos resumos e IDs indicados pelo modelo.\n"
         "7. **Documentação:** o sistema gera PDF e exportação JSON."
     )
     st.markdown("### Limitações")
     st.markdown(
         "- Uma fotografia não substitui inspeção, medições, ensaios nem análise de projeto.\n"
-        "- A base técnica é uma seleção limitada de resumos para apoio contextual; não é um sistema completo de normas, nem um repositório exaustivo de literatura.\n"
+        "- A base técnica é uma seleção limitada e multidisciplinar de resumos; não é um sistema completo de normas nem um repositório exaustivo de literatura.\n"
+        "- Os temas são recuperados por palavras-chave dos campos Elemento afetado e Descrição do usuário, e não detectados automaticamente a partir dos pixels.\n"
+        "- A lista de fontes associadas aos resumos não prova consulta ao documento integral. IDs indicados pelo modelo exigem conferência humana antes de citação acadêmica.\n"
         "- A IA pode interpretar incorretamente materiais, elementos, causas ou sinais.\n"
         "- Confiança qualitativa não corresponde a probabilidade estatística validada.\n"
         "- O histórico permanece somente na sessão e não é banco de dados permanente.\n"
@@ -1434,7 +1657,8 @@ elif page == "Método e limites":
         "confidenciais ou imagens sem autorização."
     )
     st.markdown("### Base técnica e referências")
-    st.write(f"A base local contém {len(KNOWLEDGE_BASE)} temas e {len(TECHNICAL_SOURCES)} referências cadastradas. Última revisão documental: {KNOWLEDGE_BASE_REVIEWED}. As fontes mobilizadas por cada análise são registradas no PDF e no JSON.")
+    st.write(f"A base local contém {len(KNOWLEDGE_BASE)} temas e {len(TECHNICAL_SOURCES)} referências cadastradas. Última revisão documental: {KNOWLEDGE_BASE_REVIEWED}.")
+    st.caption("Categorias contempladas: inspeção geral, fissuras, corrosão, umidade/mofo, eflorescência/lixiviação, desplacamento, alvenarias/vedações, coberturas/fachadas, pisos/revestimentos, instalações hidrossanitárias, deterioração do concreto e deformações/recalques.")
     st.markdown("### Modelos")
     st.write(f"Modelo principal: {PRIMARY_MODEL}. Modelo alternativo: {FALLBACK_MODEL}. Biblioteca google-genai: {SDK_VERSION}.")
     st.markdown("### Validação acadêmica")
