@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -275,7 +275,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não determinar a causa apenas pela orientação visual nem aplicar um limite universal de abertura sem considerar projeto, material, exposição e norma aplicável.",
             "Não classificar segurança estrutural pela fotografia.",
         ],
-        "sources": ["ACI_CRACKS_FAQ", "ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024", "ABNT_NBR_6118_2026"],
+        "sources": ["ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024"],
     },
     "corrosao_armaduras": {
         "title": "Corrosão de armaduras em concreto armado",
@@ -489,17 +489,17 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
         "principles": [
             "A deterioração da madeira pode estar associada à umidade persistente, fungos, insetos xilófagos, exposição ambiental, defeitos de execução ou envelhecimento.",
             "Fissuras longitudinais podem ser alterações naturais de secagem; não devem ser confundidas automaticamente com apodrecimento ou perda de capacidade.",
-            "Orifícios, galerias, pó, alteração de textura, amolecimento e perda de seção são indícios que precisam ser interpretados em conjunto; a fotografia não determina profundidade nem resistência remanescente."
+            "Orifícios, galerias, pó, alteração de textura, amolecimento e perda de material são indícios que precisam ser interpretados em conjunto. Furos e pó podem ser antigos; não comprovam, isoladamente, atividade atual de insetos. A fotografia não determina profundidade nem resistência remanescente."
         ],
         "investigation": [
-            "Verificar se a peça está exposta à chuva ou umidade, se há pó ou pequenos orifícios, se a alteração é localizada ou extensa e se a madeira está em contato com alvenaria ou solo.",
+            "Verificar, sem manipular a peça, se há pó ou pequenos orifícios, se novos resíduos reaparecem após a limpeza habitual do ambiente, se a alteração é localizada ou extensa e se a madeira está exposta à chuva, umidade, alvenaria ou solo.",
             "A identificação do agente e a avaliação da seção e da função estrutural devem ser realizadas presencialmente por profissional competente."
         ],
         "cautions": [
             "Não presumir que toda peça de madeira fotografada seja estrutural; sua função depende do conjunto e do projeto.",
-            "Não perfurar, cortar, apoiar cargas ou aplicar produtos químicos por conta própria em peças possivelmente estruturais."
+            "Não tocar, pressionar, perfurar, cortar, raspar, apoiar cargas nem aplicar produtos químicos por conta própria em peças possivelmente estruturais ou deterioradas. Se houver deformação, instabilidade ou perda expressiva de material, afaste-se e procure avaliação profissional."
         ],
-        "sources": ["ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024", "ABNT_NBR_17170_2022"]
+        "sources": ["ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024"]
     },
 }
 
@@ -733,6 +733,8 @@ REGRAS OBRIGATÓRIAS:
 4. Se houver divergência entre campos, descrição e fotografia, registre-a em
    `informacoes_nao_confirmadas` e formule pergunta para esclarecê-la.
 5. Diferencie manifestação aparente de causa. Mancha escura não confirma fungo nem a origem da água.
+   - Em madeira, furos e pó/resíduos podem ser antigos; não declare atividade atual de insetos sem relato de reaparecimento recente ou outras evidências convergentes. Não identifique espécie de cupim/broca apenas pela foto.
+   - Não peça ao usuário para tocar, pressionar, raspar, perfurar ou cortar madeira para testar se está mole. Pergunte apenas o que ele já observou com segurança, como reaparecimento de pó após limpeza comum.
    Armadura oxidada não mede perda de seção nem confirma carbonatação ou cloretos.
 6. Diferencie rigorosamente pintura, revestimento argamassado, camada de regularização e cobrimento
    de concreto. Perda de tinta ou argamassa não significa, por si só, perda do cobrimento. Se não
@@ -1047,10 +1049,12 @@ def analyze_with_gemini(
             if topic_id in allowed_topic_ids
         ][:len(KNOWLEDGE_BASE)]
         result["temas_tecnicos_indicados"] = topic_ids
-        associated_source_ids = set(knowledge_source_ids(get_knowledge_entries_by_id(topic_ids))) if topic_ids else set()
+        # Fontes são determinadas pela curadoria editorial dos temas validados.
+        # A IA não pode acrescentar referências de outro assunto apenas por associação textual.
+        associated_source_ids = knowledge_source_ids(get_knowledge_entries_by_id(topic_ids)) if topic_ids else []
         result["fontes_tecnicas_indicadas"] = [
-            source_id for source_id in as_list(result.get("fontes_tecnicas_indicadas", []))
-            if source_id in allowed_source_ids and source_id in associated_source_ids
+            source_id for source_id in associated_source_ids
+            if source_id in allowed_source_ids
         ][:6]
         return result
 
@@ -1719,7 +1723,7 @@ elif page == "Nova avaliação":
         col1, col2 = st.columns(2)
         with col1:
             building_type = st.selectbox("Tipo de edificação", ["Residencial", "Comercial", "Industrial", "Institucional", "Mista", "Outra", "Não informado"])
-            building_age = st.selectbox("Idade aproximada", ["Até 5 anos", "De 5 a 10 anos", "De 10 a 20 anos", "De 20 a 40 anos", "Mais de 40 anos", "Não sei informar"])
+            building_age = st.selectbox("Idade aproximada", ["Não sei informar", "Até 5 anos", "De 5 a 10 anos", "De 10 a 20 anos", "De 20 a 40 anos", "Mais de 40 anos"])
             city = st.text_input("Município/UF (opcional)", placeholder="Ex.: Mossoró/RN")
         with col2:
             element_options = [
@@ -1733,8 +1737,8 @@ elif page == "Nova avaliação":
             element_other = ""
             if element == "Outro":
                 element_other = st.text_input("Qual elemento? (opcional)", placeholder="Ex.: muro, churrasqueira, bancada...")
-            environment = st.selectbox("Onde fica?", ["Dentro de casa, em local seco", "Dentro de casa, em local úmido", "Do lado de fora, exposto ao tempo", "Área molhada (banheiro/cozinha/serviço)", "Subsolo/garagem", "Não sei informar"])
-            evolution = st.selectbox("O que aconteceu com o problema?", ["Parece igual desde que percebi", "Percebi recentemente", "Parece estar aumentando", "Aparece e desaparece", "Não sei informar"])
+            environment = st.selectbox("Onde fica?", ["Não sei informar", "Dentro de casa, em local seco", "Dentro de casa, em local úmido", "Do lado de fora, exposto ao tempo", "Área molhada (banheiro/cozinha/serviço)", "Subsolo/garagem"])
+            evolution = st.selectbox("O que aconteceu com o problema?", ["Não sei informar", "Parece igual desde que percebi", "Percebi recentemente", "Parece estar aumentando", "Aparece e desaparece"])
         description = st.text_area(
             "Descreva o que foi observado",
             placeholder="Escreva do seu jeito, sem precisar usar termos técnicos. Ex.: apareceu uma mancha escura perto da janela e fica pior quando chove.",
@@ -1783,7 +1787,7 @@ elif page == "Nova avaliação":
         }
         st.info(
             f"A base técnica completa ({len(KNOWLEDGE_BASE)} temas) será disponibilizada ao modelo. "
-            "A IA indicará os temas que considerar pertinentes após analisar texto e fotografias; essa seleção é uma inferência, não um classificador validado."
+            "A IA indicará os temas que considerar pertinentes após analisar texto e fotografias. As fontes exibidas serão associadas a esses temas por curadoria editorial; isso não significa que a IA tenha consultado os documentos integrais."
         )
 
     st.markdown("#### 3. Privacidade e análise")
