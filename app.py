@@ -25,7 +25,6 @@ from reportlab.lib.units import cm
 from reportlab.platypus import (
     Image as RLImage,
     KeepTogether,
-    PageBreak,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -34,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.6.0"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -276,7 +275,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não determinar a causa apenas pela orientação visual nem aplicar um limite universal de abertura sem considerar projeto, material, exposição e norma aplicável.",
             "Não classificar segurança estrutural pela fotografia.",
         ],
-        "sources": ["ACI_CRACKS_FAQ", "ABNT_NBR_16747_2020", "ABNT_NBR_6118_2026"],
+        "sources": ["ACI_CRACKS_FAQ", "ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024", "ABNT_NBR_6118_2026"],
     },
     "corrosao_armaduras": {
         "title": "Corrosão de armaduras em concreto armado",
@@ -314,7 +313,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não identificar espécie de fungo ou risco médico pela imagem; encaminhar dúvidas de saúde a profissional de saúde.",
             "Não recomendar apenas pintura ou selagem sem investigar e corrigir a origem da umidade.",
         ],
-        "sources": ["EPA_MOISTURE_MOLD", "ABNT_NBR_15575_1_2025", "ABNT_NBR_15575_4_2025", "ABNT_NBR_15575_5_2025", "ABNT_NBR_15575_6_2021"],
+        "sources": ["EPA_MOISTURE_MOLD", "ABNT_NBR_15575_4_2025", "ABNT_NBR_15575_5_2025", "ABNT_NBR_15575_6_2021"],
     },
     "eflorescencia_lixiviacao": {
         "title": "Eflorescência e lixiviação",
@@ -370,7 +369,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não afirmar que uma parede é estrutural ou apenas de vedação sem documentação ou verificação profissional.",
             "Não atribuir fissura de alvenaria automaticamente a recalque, falta de verga ou movimentação estrutural."
         ],
-        "sources": ["ABNT_NBR_15575_4_2025", "ABNT_NBR_16747_2020", "ACI_CRACKS_FAQ", "NIH_EFFLORESCENCE_2017"],
+        "sources": ["ABNT_NBR_15575_4_2025", "ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024"],
     },
     "coberturas_estanqueidade": {
         "title": "Coberturas, fachadas e estanqueidade à água",
@@ -389,7 +388,7 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
             "Não indicar a origem exata da infiltração apenas pela posição da mancha interna.",
             "Não recomendar acesso de leigos a telhados, fachadas, bordas de laje ou áreas elevadas."
         ],
-        "sources": ["ABNT_NBR_15575_1_2025", "ABNT_NBR_15575_4_2025", "ABNT_NBR_15575_5_2025", "EPA_MOISTURE_MOLD", "ABNT_NBR_17170_2022"],
+        "sources": ["ABNT_NBR_15575_4_2025", "ABNT_NBR_15575_5_2025", "ABNT_NBR_17170_2022"],
     },
     "pisos_revestimentos": {
         "title": "Pisos e revestimentos cerâmicos",
@@ -464,6 +463,44 @@ KNOWLEDGE_BASE: dict[str, dict[str, Any]] = {
         ],
         "sources": ["ABNT_NBR_6118_2026", "ABNT_NBR_16747_2020", "ACI_CRACKS_FAQ"],
     },
+    "corrosao_estrutura_metalica": {
+        "title": "Corrosão e deterioração de estruturas metálicas",
+        "category": "Estruturas metálicas",
+        "keywords": ["estrutura metalica", "estrutura metálica", "aco estrutural", "aço estrutural", "perfil metalico", "perfil metálico", "viga metalica", "viga metálica", "pilar metalico", "pilar metálico", "parafuso", "conexao aparafusada", "conexão aparafusada", "ferrugem em metal", "corrosao metalica", "corrosão metálica", "pintura anticorrosiva", "metal oxidado"],
+        "principles": [
+            "A corrosão atmosférica pode produzir alteração de cor, produtos de corrosão, descascamento de revestimentos protetores e perda gradual de material; umidade, sais, poluentes e manutenção influenciam o processo.",
+            "A aparência da ferrugem não permite medir a perda de espessura, a seção resistente remanescente ou a capacidade da estrutura.",
+            "Devem ser distinguidos corrosão superficial, falha de pintura/proteção, corrosão em frestas e possíveis danos em ligações, parafusos e regiões de retenção de água."
+        ],
+        "investigation": [
+            "Identificar o tipo de elemento e sua função por projeto ou avaliação profissional; registrar extensão, ambiente, pontos de acúmulo de água e estado do revestimento protetor.",
+            "A avaliação pode exigir medição de espessura, inspeção de ligações e verificação da seção remanescente por profissional habilitado."
+        ],
+        "cautions": [
+            "Não afirmar perda de seção, comprometimento de ligação ou redução da capacidade resistente somente pela cor ou quantidade aparente de ferrugem.",
+            "Não raspar, lixar, golpear ou remover proteção anticorrosiva de elementos possivelmente estruturais por iniciativa própria."
+        ],
+        "sources": ["ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024"]
+    },
+    "deterioracao_madeira": {
+        "title": "Deterioração e conservação de elementos de madeira",
+        "category": "Madeira e biodeterioração",
+        "keywords": ["madeira", "madeiramento", "viga de madeira", "pilar de madeira", "caibro", "ripa", "tesoura de madeira", "cupim", "broca", "fungo na madeira", "apodrecimento", "apodrecida", "apodrecido", "deterioracao da madeira", "deterioração da madeira", "umidade na madeira", "madeira esfarelando"],
+        "principles": [
+            "A deterioração da madeira pode estar associada à umidade persistente, fungos, insetos xilófagos, exposição ambiental, defeitos de execução ou envelhecimento.",
+            "Fissuras longitudinais podem ser alterações naturais de secagem; não devem ser confundidas automaticamente com apodrecimento ou perda de capacidade.",
+            "Orifícios, galerias, pó, alteração de textura, amolecimento e perda de seção são indícios que precisam ser interpretados em conjunto; a fotografia não determina profundidade nem resistência remanescente."
+        ],
+        "investigation": [
+            "Verificar se a peça está exposta à chuva ou umidade, se há pó ou pequenos orifícios, se a alteração é localizada ou extensa e se a madeira está em contato com alvenaria ou solo.",
+            "A identificação do agente e a avaliação da seção e da função estrutural devem ser realizadas presencialmente por profissional competente."
+        ],
+        "cautions": [
+            "Não presumir que toda peça de madeira fotografada seja estrutural; sua função depende do conjunto e do projeto.",
+            "Não perfurar, cortar, apoiar cargas ou aplicar produtos químicos por conta própria em peças possivelmente estruturais."
+        ],
+        "sources": ["ABNT_NBR_16747_2020", "ABNT_NBR_13752_2024", "ABNT_NBR_17170_2022"]
+    },
 }
 
 
@@ -479,11 +516,20 @@ def select_knowledge_entries(details: dict[str, Any]) -> list[dict[str, Any]]:
     This is keyword retrieval, not automatic image classification. It deliberately uses
     the user-selected element and their description rather than age, city or other metadata.
     """
+    element_text = normalize_search_text(details.get("Elemento afetado", ""))
     search_fields = [details.get("Elemento afetado", ""), details.get("Descrição do usuário", "")]
     search_text = normalize_search_text(" ".join(str(value) for value in search_fields))
+    is_metal_element = any(token in element_text for token in ("estrutura metalica", "metal", "aco estrutural"))
+    is_wood_element = any(token in element_text for token in ("madeira", "madeiramento", "caibro", "ripa"))
     scored: list[tuple[int, str, dict[str, Any]]] = []
     for entry_id, entry in KNOWLEDGE_BASE.items():
         if entry_id == "inspecao_geral":
+            continue
+        # Avoid generic words such as "ferrugem" pulling a steel member into
+        # the reinforced-concrete corrosion topic when the user identified metal.
+        if is_metal_element and entry_id == "corrosao_armaduras":
+            continue
+        if is_wood_element and entry_id in {"corrosao_armaduras", "corrosao_estrutura_metalica"}:
             continue
         matched = sum(
             1 for keyword in entry.get("keywords", [])
@@ -580,7 +626,7 @@ def normalize_result(result: dict[str, Any], photo_names: list[str] | None = Non
     normalized = dict(result)
     string_fields = [
         "manifestacao_observada", "identificacao_visual_elemento", "prioridade_investigacao",
-        "justificativa_prioridade", "conclusao_preliminar",
+        "justificativa_prioridade", "conclusao_preliminar", "explicacao_simples",
     ]
     list_fields = [
         "caracteristicas_visuais", "sinais_alerta", "investigacoes_recomendadas",
@@ -681,7 +727,7 @@ REGRAS OBRIGATÓRIAS:
    Não acrescente idade, evolução, ambiente ou medidas que não sejam visíveis de forma inequívoca.
 3. Trate todos os campos preenchidos como relatos do usuário, não como constatações independentes.
    - Se a evolução for "Não sei informar", nunca diga que o dano está aumentando ou progredindo.
-   - Só mencione evolução crescente se o usuário selecionou explicitamente "Está aumentando".
+   - Só mencione evolução crescente se o usuário selecionou explicitamente uma opção equivalente a "Parece estar aumentando".
    - Não copie automaticamente o elemento informado pelo usuário para a identificação visual.
    - Não invente dimensões, espessuras, perda de seção, profundidade, idade ou condições ambientais.
 4. Se houver divergência entre campos, descrição e fotografia, registre-a em
@@ -720,20 +766,25 @@ REGRAS OBRIGATÓRIAS:
     - Se informou que são elementos/manifestações diferentes, não presuma que pertencem à mesma
       estrutura; mantenha as observações separadas e formule síntese cautelosa.
     - Se a relação for desconhecida, informe essa limitação.
-14. Faça de 2 a 4 perguntas complementares adaptadas ao caso. Nunca solicite que leigos toquem
+14. Faça de 2 a 4 perguntas complementares adaptadas ao caso, em linguagem cotidiana. Nunca solicite que leigos toquem
     armaduras, removam concreto/revestimento, subam em coberturas ou realizem testes em partes soltas.
-    - Fissuras: abertura medida por profissional, localização, evolução, face oposta e proximidade de vãos.
+    - Fissuras: pergunte se parece fina ou larga, onde aparece, se está aumentando e se há outras próximas. Medição exata fica para profissional.
     - Umidade/mofo: relação com chuva, áreas molhadas, tubulações, cobertura/calhas, ventilação e recorrência.
-    - Corrosão/desplacamento: extensão, fragmentos soltos, entrada de água e identificação do elemento.
+    - Corrosão/desplacamento: pergunte se há partes soltas, se caem fragmentos, se entra água e onde a mancha aparece.
     - Eflorescência: depósito cristalino, recorrência, fonte de água e localização.
-    - Deformações: elemento, extensão, início, evolução e deslocamentos associados.
+    - Deformações: pergunte o que parece torto, inclinado ou afundado, quando percebeu e se a mudança parece aumentar.
     - Alvenarias: posição em relação a vãos, encontros com pilares/vigas, juntas e reformas.
     - Coberturas/fachadas: chuva/vento, calhas, rufos, esquadrias, juntas e manutenção.
     - Pisos: tipo de peça, área afetada, juntas, contato com água e histórico de substituição.
     - Instalações: relação com uso dos pontos, tubulações próximas, recorrência e vazamentos relatados.
-15. Use português brasileiro claro. Não cite cláusulas normativas, limites numéricos ou valores sem certeza.
-16. A base técnica enviada é composta de resumos autorais/parafraseados e metadados de fontes.
-    - Os 12 temas estão disponíveis no contexto; selecione em `temas_tecnicos_indicados` somente os
+15. Escreva para uma pessoa leiga, sem presumir conhecimento de Engenharia Civil. Explique termos técnicos na primeira ocorrência, usando palavras simples entre parênteses ou em frase curta. Não use jargão desnecessário.
+    - Faça perguntas complementares simples e respondíveis por observação cotidiana. Não peça ao usuário que meça fissuras com instrumentos, suba em telhados, toque em partes soltas ou execute testes.
+    - Quando uma medição profissional for necessária, registre-a em investigações recomendadas, não como pergunta obrigatória ao leigo.
+    - Preencha `explicacao_simples` com 2 a 4 frases: o que a imagem parece mostrar, o que isso pode significar e o próximo passo prudente, sem afirmar causa ou segurança.
+    - A conclusão deve ser compreensível por não especialista e explicar os termos essenciais.
+16. A prioridade não pode ser elevada apenas porque o usuário relata preocupação ou diz que a manifestação é recente. Fundamente-a em sinais observáveis, localização, possível função, evolução explicitamente relatada e consequências plausíveis. Se a função do elemento for desconhecida e não houver sinais críticos, evite presumir envolvimento estrutural.
+17. A base técnica enviada é composta de resumos autorais/parafraseados e metadados de fontes.
+    - Todos os temas cadastrados estão disponíveis no contexto; selecione em `temas_tecnicos_indicados` somente os
       IDs realmente pertinentes à análise, considerando texto e fotografias.
     - Use somente IDs listados explicitamente nos blocos TEMA_ID e nas fontes disponíveis.
     - Em `fontes_tecnicas_indicadas`, liste no máximo 6 IDs associados aos temas selecionados.
@@ -799,6 +850,7 @@ RESPONSE_SCHEMA = {
         "informacoes_nao_confirmadas": {"type": "array", "items": {"type": "string"}},
         "limitacoes_analise": {"type": "array", "items": {"type": "string"}},
         "conclusao_preliminar": {"type": "string"},
+        "explicacao_simples": {"type": "string"},
         "temas_tecnicos_indicados": {"type": "array", "items": {"type": "string"}},
         "fontes_tecnicas_indicadas": {"type": "array", "items": {"type": "string"}},
     },
@@ -807,7 +859,7 @@ RESPONSE_SCHEMA = {
         "observacoes_por_fotografia", "hipoteses_diagnosticas", "prioridade_investigacao",
         "justificativa_prioridade", "sinais_alerta", "investigacoes_recomendadas",
         "perguntas_complementares", "informacoes_nao_confirmadas", "limitacoes_analise",
-        "conclusao_preliminar", "temas_tecnicos_indicados", "fontes_tecnicas_indicadas",
+        "conclusao_preliminar", "explicacao_simples", "temas_tecnicos_indicados", "fontes_tecnicas_indicadas",
     ],
 }
 
@@ -918,7 +970,7 @@ def _build_interaction_input(
     if knowledge_entries:
         prompt += "\n\n" + format_knowledge_context(knowledge_entries)
         prompt += (
-            "\n\nA base contém resumos dos 12 temas. Selecione em `temas_tecnicos_indicados` somente IDs dos temas "
+            f"\n\nA base contém resumos de {len(knowledge_entries)} temas. Selecione em `temas_tecnicos_indicados` somente IDs dos temas "
             "que forem pertinentes considerando fotografias e relatos. Em `fontes_tecnicas_indicadas`, inclua somente IDs "
             "de fontes associadas aos temas selecionados. Isso não prova consulta ao documento integral nem constitui citação verificada. "
             "Use [] quando não houver tema ou fonte diretamente pertinente."
@@ -1096,6 +1148,8 @@ def build_pdf(record: dict[str, Any]) -> bytes:
         story.append(KeepTogether([Paragraph(escape(title), styles["SectionPA"]), paragraph]))
 
     add_section("Identificação visual do elemento", result.get("identificacao_visual_elemento"))
+    if result.get("explicacao_simples"):
+        add_section("Em palavras simples", result.get("explicacao_simples"))
     add_section("Manifestação observada", result.get("manifestacao_observada"))
     add_section("Evidências visuais observáveis — síntese", result.get("caracteristicas_visuais", []))
 
@@ -1129,8 +1183,7 @@ def build_pdf(record: dict[str, Any]) -> bytes:
     add_section("Prioridade de investigação", f"{priority} — {display_value(result.get('justificativa_prioridade'))}")
     add_section("Sinais de alerta", result.get("sinais_alerta", []))
 
-    # Separar o bloco de investigação e documentação para equilibrar relatórios extensos.
-    story.append(PageBreak())
+    # O conteúdo flui continuamente para evitar página quase vazia criada por quebra forçada.
     add_section("Investigações recomendadas", result.get("investigacoes_recomendadas", []))
     add_section("Perguntas complementares", result.get("perguntas_complementares", []))
     add_section("Informações não confirmadas", result.get("informacoes_nao_confirmadas", []))
@@ -1403,6 +1456,10 @@ def render_result(record: dict[str, Any], api_key: str | None, show_followup: bo
             st.markdown(f"- **{label}:** {display_value(record.get('details', {}).get(key))}")
         st.caption("Estes dados são relatos preenchidos pelo usuário; não foram verificados de forma independente pela IA.")
 
+    if result.get("explicacao_simples"):
+        st.markdown("#### Em palavras simples")
+        st.info(result.get("explicacao_simples"))
+
     st.markdown("#### Identificação visual do elemento")
     st.write(display_value(result.get("identificacao_visual_elemento")))
     st.caption("A identificação visual é independente da opção selecionada pelo usuário e não confirma, por si só, a função estrutural.")
@@ -1461,7 +1518,7 @@ def render_result(record: dict[str, Any], api_key: str | None, show_followup: bo
 
     selected_topics = get_knowledge_entries_by_id(record.get("knowledge_item_ids", []))
     with st.expander("Temas técnicos indicados como pertinentes", expanded=False):
-        st.caption("Os resumos dos 12 temas foram disponibilizados à IA. A lista abaixo mostra os temas que o modelo indicou como pertinentes, com base em texto e fotografias. É uma inferência não validada, não um classificador técnico auditado.")
+        st.caption(f"Os resumos dos {len(record.get('knowledge_context_item_ids', knowledge_entry_ids(all_knowledge_entries())))} temas foram disponibilizados à IA. A lista abaixo mostra os temas que o modelo indicou como pertinentes, com base em texto e fotografias. É uma inferência não validada, não um classificador técnico auditado.")
         for topic in selected_topics:
             if topic.get("category") != "Método de inspeção":
                 st.markdown(f"- **{topic['title']}**")
@@ -1651,25 +1708,36 @@ if page == "Visão geral":
     )
 
 elif page == "Nova avaliação":
-    render_hero("Nova avaliação", "Preencha o contexto, envie fotografias e solicite uma análise preliminar com IA.", "INSPEÇÃO ASSISTIDA")
+    render_hero("Nova avaliação", "Conte com suas palavras o que percebeu, escolha as informações que souber e envie fotografias. Você não precisa conhecer termos de Engenharia.", "INSPEÇÃO ASSISTIDA")
     api_key = get_api_key()
     if not api_key:
         st.error("A chave GEMINI_API_KEY não foi encontrada nos Secrets do Streamlit.")
 
     with st.container(border=True):
         st.markdown("#### 1. Informações da edificação")
+        st.caption("Preencha somente o que souber. Não é necessário identificar a patologia nem conhecer o nome técnico do elemento.")
         col1, col2 = st.columns(2)
         with col1:
             building_type = st.selectbox("Tipo de edificação", ["Residencial", "Comercial", "Industrial", "Institucional", "Mista", "Outra", "Não informado"])
             building_age = st.selectbox("Idade aproximada", ["Até 5 anos", "De 5 a 10 anos", "De 10 a 20 anos", "De 20 a 40 anos", "Mais de 40 anos", "Não sei informar"])
             city = st.text_input("Município/UF (opcional)", placeholder="Ex.: Mossoró/RN")
         with col2:
-            element = st.selectbox("Elemento afetado (conforme seu conhecimento)", ["Alvenaria", "Viga", "Pilar", "Laje", "Fundação/solo", "Revestimento/pintura", "Piso", "Cobertura", "Fachada", "Instalação hidrossanitária", "Outro / não identificado", "Não sei identificar"])
-            environment = st.selectbox("Ambiente", ["Interno seco", "Interno úmido", "Externo exposto", "Área molhada", "Subsolo", "Não sei informar"])
-            evolution = st.selectbox("Evolução percebida", ["Aparentemente estável", "Surgiu recentemente", "Está aumentando", "Aparece e desaparece", "Não sei informar"])
+            element_options = [
+                "Parede/alvenaria", "Viga", "Pilar", "Laje", "Escada", "Fundação/solo",
+                "Revestimento/argamassa", "Pintura", "Piso/revestimento cerâmico", "Forro/teto",
+                "Cobertura/telhado", "Fachada", "Porta/janela/esquadria",
+                "Tubulação/instalação hidrossanitária", "Reservatório/caixa d’água",
+                "Estrutura metálica", "Elemento de madeira", "Outro", "Não sei identificar"
+            ]
+            element = st.selectbox("Qual parte parece estar afetada?", element_options, help="Escolha a opção mais próxima do que você vê. Se não souber, marque 'Não sei identificar'.")
+            element_other = ""
+            if element == "Outro":
+                element_other = st.text_input("Qual elemento? (opcional)", placeholder="Ex.: muro, churrasqueira, bancada...")
+            environment = st.selectbox("Onde fica?", ["Dentro de casa, em local seco", "Dentro de casa, em local úmido", "Do lado de fora, exposto ao tempo", "Área molhada (banheiro/cozinha/serviço)", "Subsolo/garagem", "Não sei informar"])
+            evolution = st.selectbox("O que aconteceu com o problema?", ["Parece igual desde que percebi", "Percebi recentemente", "Parece estar aumentando", "Aparece e desaparece", "Não sei informar"])
         description = st.text_area(
             "Descreva o que foi observado",
-            placeholder="Descreva apenas o que percebeu: localização, aparência, quando surgiu e mudanças notadas.",
+            placeholder="Escreva do seu jeito, sem precisar usar termos técnicos. Ex.: apareceu uma mancha escura perto da janela e fica pior quando chove.",
             height=100,
         )
         st.markdown("#### 2. Fotografias")
@@ -1707,7 +1775,7 @@ elif page == "Nova avaliação":
             "Tipo de edificação": building_type,
             "Idade da edificação": building_age,
             "Município/UF": display_value(city),
-            "Elemento afetado": element,
+            "Elemento afetado": element if element != "Outro" or not element_other.strip() else f"Outro: {element_other.strip()}",
             "Ambiente": environment,
             "Evolução relatada": evolution,
             "Descrição do usuário": display_value(description),
@@ -1749,7 +1817,7 @@ elif page == "Nova avaliação":
                     "Tipo de edificação": building_type,
                     "Idade da edificação": building_age,
                     "Município/UF": display_value(city),
-                    "Elemento afetado": element,
+                    "Elemento afetado": element if element != "Outro" or not element_other.strip() else f"Outro: {element_other.strip()}",
                     "Ambiente": environment,
                     "Evolução relatada": evolution,
                     "Descrição do usuário": display_value(description),
@@ -1867,14 +1935,14 @@ elif page == "Método e limites":
         "3. **Hipóteses:** são apresentadas possíveis causas, com confiança qualitativa não calibrada.\n"
         "4. **Triagem:** a prioridade sugere urgência de investigação profissional; não é avaliação de segurança.\n"
         "5. **Complementação:** o usuário pode responder às perguntas geradas e solicitar reavaliação.\n"
-        "6. **Base técnica:** o modelo recebe resumos locais de 12 temas e indica quais parecem pertinentes considerando fotografias e relatos. A indicação é inferencial e não é um classificador validado; o documento integral das fontes não é automaticamente consultado.\n"
+        f"6. **Base técnica:** o modelo recebe resumos locais de {len(KNOWLEDGE_BASE)} temas e indica quais parecem pertinentes considerando fotografias e relatos. A indicação é inferencial e não é um classificador validado; o documento integral das fontes não é automaticamente consultado.\n"
         "7. **Documentação:** o sistema gera PDF e exportação JSON."
     )
     st.markdown("### Limitações")
     st.markdown(
         "- Uma fotografia não substitui inspeção, medições, ensaios nem análise de projeto.\n"
         "- A base técnica é uma seleção limitada e multidisciplinar de resumos; não é um sistema completo de normas nem um repositório exaustivo de literatura.\n"
-        "- O modelo recebe resumos de 12 temas e escolhe quais parecem pertinentes; essa seleção não é um classificador técnico validado.\n"
+        "- O modelo recebe resumos dos temas técnicos cadastrados e escolhe quais parecem pertinentes; essa seleção não é um classificador técnico validado.\n"
         "- A lista de fontes associadas aos resumos não prova consulta ao documento integral. IDs indicados pelo modelo exigem conferência humana antes de citação acadêmica.\n"
         "- A IA pode interpretar incorretamente materiais, elementos, causas ou sinais.\n"
         "- Confiança qualitativa não corresponde a probabilidade estatística validada.\n"
@@ -1891,7 +1959,7 @@ elif page == "Método e limites":
     )
     st.markdown("### Base técnica e referências")
     st.write(f"A base local contém {len(KNOWLEDGE_BASE)} temas e {len(TECHNICAL_SOURCES)} referências cadastradas. Última revisão documental: {KNOWLEDGE_BASE_REVIEWED}.")
-    st.caption("Categorias contempladas: inspeção geral, fissuras, corrosão, umidade/mofo, eflorescência/lixiviação, desplacamento, alvenarias/vedações, coberturas/fachadas, pisos/revestimentos, instalações hidrossanitárias, deterioração do concreto e deformações/recalques.")
+    st.caption("Temas contemplados: inspeção geral, fissuras, corrosão de armaduras, estruturas metálicas, deterioração de madeira, umidade/mofo, eflorescência, revestimentos, alvenarias, coberturas/fachadas, pisos, instalações, concreto e deformações/recalques.")
     st.markdown("### Modelos")
     st.write(f"Modelo principal: {PRIMARY_MODEL}. Modelo alternativo: {FALLBACK_MODEL}. Biblioteca google-genai: {SDK_VERSION}.")
     st.markdown("### Validação acadêmica")
