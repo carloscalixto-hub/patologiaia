@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.8.0"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -627,11 +627,14 @@ def normalize_result(result: dict[str, Any], photo_names: list[str] | None = Non
     string_fields = [
         "manifestacao_observada", "identificacao_visual_elemento", "prioridade_investigacao",
         "justificativa_prioridade", "conclusao_preliminar", "explicacao_simples",
+        "diagnostico_principal", "nivel_gravidade", "risco_seguranca", "qualidade_imagem",
     ]
     list_fields = [
         "caracteristicas_visuais", "sinais_alerta", "investigacoes_recomendadas",
         "perguntas_complementares", "informacoes_nao_confirmadas", "limitacoes_analise",
-        "fontes_tecnicas_indicadas", "temas_tecnicos_indicados",
+        "fontes_tecnicas_indicadas", "temas_tecnicos_indicados", "possiveis_causas",
+        "possiveis_consequencias", "orientacoes_imediatas", "evitar_fazer",
+        "profissionais_indicados",
     ]
     for key in string_fields:
         value = normalized.get(key)
@@ -797,6 +800,24 @@ REGRAS OBRIGATÓRIAS:
     - Deixe explícito quando uma fonte for estrangeira, complementar ou tiver status não definitivo.
 17. Não use como evidência elementos que só apareçam no relato. Não apresente suposição sobre material,
     estrutura ou causa como fato visual.
+18. Dê protagonismo ao diagnóstico preliminar: `diagnostico_principal` deve nomear a manifestação mais
+    provável em linguagem direta, sem declarar certeza. Diferencie a manifestação observada das
+    `possiveis_causas` e das `possiveis_consequencias`; não trate consequência como já existente.
+19. Forneça `orientacoes_imediatas` com 2 a 5 ações práticas, seguras e específicas para o caso, dirigidas
+    ao leigo. Inclua apenas ações que possam ser feitas sem risco e sem ferramentas especiais. Em
+    `evitar_fazer`, liste intervenções ou comportamentos que o usuário não deve realizar. Nunca recomende
+    reparo estrutural, remoção de partes, aplicação de produtos ou acesso a locais perigosos por leigos.
+20. Separe `nivel_gravidade` (aparência/extensão visual: baixa, moderada, elevada ou indeterminada),
+    `prioridade_investigacao` (prazo sugerido para avaliação) e `risco_seguranca` (sem indício visual
+    claro, potencial não descartado, sinais preocupantes ou indeterminado). Explique que gravidade visual
+    não mede capacidade resistente e risco não pode ser confirmado por foto.
+21. Avalie `qualidade_imagem` como adequada, parcialmente adequada ou inadequada, justificando. Se a
+    imagem não permite identificar a manifestação, deixe o diagnóstico como inconclusivo, use prioridade
+    indeterminada quando apropriado e solicite novas fotos específicas (mais próximas, iluminadas,
+    com contexto), sem prometer que uma nova foto resolverá toda incerteza.
+22. Em `profissionais_indicados`, indique apenas a categoria profissional pertinente e explique brevemente
+    por que ela seria adequada. Não invente credenciais nem substitua emergência/defesa civil quando houver
+    perigo imediato.
 
 Responda exclusivamente com JSON válido, conforme o esquema fornecido. Inclua de 1 a 4 hipóteses,
 ordenadas da mais plausível para a menos plausível. Não invente hipóteses sem fundamento.
@@ -853,6 +874,15 @@ RESPONSE_SCHEMA = {
         "limitacoes_analise": {"type": "array", "items": {"type": "string"}},
         "conclusao_preliminar": {"type": "string"},
         "explicacao_simples": {"type": "string"},
+        "diagnostico_principal": {"type": "string"},
+        "nivel_gravidade": {"type": "string"},
+        "risco_seguranca": {"type": "string"},
+        "qualidade_imagem": {"type": "string"},
+        "possiveis_causas": {"type": "array", "items": {"type": "string"}},
+        "possiveis_consequencias": {"type": "array", "items": {"type": "string"}},
+        "orientacoes_imediatas": {"type": "array", "items": {"type": "string"}},
+        "evitar_fazer": {"type": "array", "items": {"type": "string"}},
+        "profissionais_indicados": {"type": "array", "items": {"type": "string"}},
         "temas_tecnicos_indicados": {"type": "array", "items": {"type": "string"}},
         "fontes_tecnicas_indicadas": {"type": "array", "items": {"type": "string"}},
     },
@@ -861,7 +891,10 @@ RESPONSE_SCHEMA = {
         "observacoes_por_fotografia", "hipoteses_diagnosticas", "prioridade_investigacao",
         "justificativa_prioridade", "sinais_alerta", "investigacoes_recomendadas",
         "perguntas_complementares", "informacoes_nao_confirmadas", "limitacoes_analise",
-        "conclusao_preliminar", "explicacao_simples", "temas_tecnicos_indicados", "fontes_tecnicas_indicadas",
+        "conclusao_preliminar", "explicacao_simples", "diagnostico_principal", "nivel_gravidade",
+        "risco_seguranca", "qualidade_imagem", "possiveis_causas", "possiveis_consequencias",
+        "orientacoes_imediatas", "evitar_fazer", "profissionais_indicados",
+        "temas_tecnicos_indicados", "fontes_tecnicas_indicadas",
     ],
 }
 
@@ -1084,232 +1117,223 @@ def _pdf_text(value: Any) -> str:
 
 
 def build_pdf(record: dict[str, Any]) -> bytes:
+    """Gera relatório enxuto, legível e organizado por relevância para o usuário."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
-        buffer, pagesize=A4, rightMargin=1.55 * cm, leftMargin=1.55 * cm,
-        topMargin=1.25 * cm, bottomMargin=1.35 * cm,
+        buffer, pagesize=A4, rightMargin=1.7 * cm, leftMargin=1.7 * cm,
+        topMargin=1.65 * cm, bottomMargin=1.55 * cm,
         title="Relatório preliminar - PatologiaIA", author="PatologiaIA",
     )
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="BrandPA", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=19, leading=22, textColor=colors.HexColor("#174B40"), alignment=TA_CENTER, spaceAfter=2))
-    styles.add(ParagraphStyle(name="SubBrandPA", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#5B6D66"), alignment=TA_CENTER, spaceAfter=8))
-    styles.add(ParagraphStyle(name="SectionPA", parent=styles["Heading2"], fontSize=9.5, leading=11, textColor=colors.HexColor("#17624F"), spaceBefore=5.5, spaceAfter=2.5, keepWithNext=True))
-    styles.add(ParagraphStyle(name="BodyPA", parent=styles["BodyText"], fontSize=7.7, leading=9.2, spaceAfter=2))
-    styles.add(ParagraphStyle(name="SmallPA", parent=styles["BodyText"], fontSize=6.9, leading=8.1, spaceAfter=2))
-    styles.add(ParagraphStyle(name="NoticePA", parent=styles["BodyText"], fontSize=7.0, leading=8.4, textColor=colors.HexColor("#394A43")))
-    styles.add(ParagraphStyle(name="ReferencePA", parent=styles["BodyText"], fontSize=6.3, leading=7.5, textColor=colors.HexColor("#394A43"), spaceAfter=1.5))
+    green = colors.HexColor("#174B40")
+    green_mid = colors.HexColor("#236B59")
+    pale = colors.HexColor("#EDF4F0")
+    line = colors.HexColor("#D9E4DE")
+    ink = colors.HexColor("#26352F")
+    muted = colors.HexColor("#64736D")
+    styles.add(ParagraphStyle(name="PA_Title", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=21, leading=25, textColor=colors.white, alignment=TA_LEFT, spaceAfter=3))
+    styles.add(ParagraphStyle(name="PA_Subtitle", parent=styles["Normal"], fontName="Helvetica", fontSize=9.5, leading=13, textColor=colors.HexColor("#E4F0EA")))
+    styles.add(ParagraphStyle(name="PA_Section", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=green, spaceBefore=8, spaceAfter=3.5, keepWithNext=True))
+    styles.add(ParagraphStyle(name="PA_Body", parent=styles["BodyText"], fontName="Helvetica", fontSize=10.2, leading=14.5, textColor=ink, spaceAfter=3))
+    styles.add(ParagraphStyle(name="PA_Small", parent=styles["BodyText"], fontName="Helvetica", fontSize=8.8, leading=11.5, textColor=muted, spaceAfter=3))
+    styles.add(ParagraphStyle(name="PA_Label", parent=styles["BodyText"], fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=green, spaceAfter=1))
+    styles.add(ParagraphStyle(name="PA_List", parent=styles["BodyText"], fontName="Helvetica", fontSize=9.8, leading=13.5, leftIndent=10, firstLineIndent=-7, textColor=ink, spaceAfter=3))
+    styles.add(ParagraphStyle(name="PA_Ref", parent=styles["BodyText"], fontName="Helvetica", fontSize=7.8, leading=10, textColor=muted, spaceAfter=3))
 
-    result = record.get("result", {})
-    details = record.get("details", {})
-    created_at = display_value(record.get("created_at"))
-    report_updated_at = display_value(record.get("last_updated_at") or record.get("created_at"))
-    story: list[Any] = [
-        Paragraph("PatologiaIA", styles["BrandPA"]),
-        Paragraph("RELATÓRIO DE ANÁLISE PRELIMINAR DE MANIFESTAÇÃO PATOLÓGICA", styles["SubBrandPA"]),
-    ]
-
-    meta_rows = [
-        ["Data da análise (Fortaleza)", report_updated_at, "Modelo de IA", display_value(record.get("model_name", PRIMARY_MODEL))],
-        ["Tipo de edificação", display_value(details.get("Tipo de edificação")), "Elemento informado pelo usuário", display_value(details.get("Elemento afetado"))],
-        ["Idade aproximada", display_value(details.get("Idade da edificação")), "Município/UF", display_value(details.get("Município/UF"))],
-    ]
-    meta_cells = [[Paragraph(f"<b>{escape(str(cell))}</b>" if col in (0, 2) else escape(str(cell)), styles["SmallPA"]) for col, cell in enumerate(row)] for row in meta_rows]
-    meta_table = Table(meta_cells, colWidths=[3.35 * cm, 4.55 * cm, 3.65 * cm, 5.0 * cm], repeatRows=0)
-    meta_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF2EE")),
-        ("BACKGROUND", (2, 0), (2, -1), colors.HexColor("#EAF2EE")),
-        ("TEXTCOLOR", (0, 0), (0, -1), colors.HexColor("#174B40")),
-        ("TEXTCOLOR", (2, 0), (2, -1), colors.HexColor("#174B40")),
-        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D8E2DC")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    story.extend([meta_table, Spacer(1, 5)])
-
-    context_rows = [
-        [Paragraph("<b>Ambiente</b>", styles["SmallPA"]), Paragraph(escape(display_value(details.get("Ambiente"))), styles["SmallPA"]), Paragraph("<b>Evolução relatada</b>", styles["SmallPA"]), Paragraph(escape(display_value(details.get("Evolução relatada"))), styles["SmallPA"])],
-        [Paragraph("<b>Relação entre fotografias</b>", styles["SmallPA"]), Paragraph(escape(display_value(details.get("Relação entre fotografias"))), styles["SmallPA"]), "", ""],
-        [Paragraph("<b>Descrição do usuário</b>", styles["SmallPA"]), Paragraph(_pdf_text(display_value(details.get("Descrição do usuário"))), styles["SmallPA"]), "", ""],
-    ]
-    context_table = Table(context_rows, colWidths=[3.35 * cm, 5.0 * cm, 3.1 * cm, 5.1 * cm])
-    context_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#EAF2EE")),
-        ("BACKGROUND", (2, 0), (2, 0), colors.HexColor("#EAF2EE")),
-        ("BACKGROUND", (0, 1), (0, 1), colors.HexColor("#EAF2EE")),
-        ("SPAN", (1, 1), (3, 1)),
-        ("BACKGROUND", (0, 2), (0, 2), colors.HexColor("#EAF2EE")),
-        ("SPAN", (1, 2), (3, 2)), ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D8E2DC")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
-    story.extend([context_table, Spacer(1, 4)])
-    story.append(Paragraph("O elemento informado pelo usuário não representa confirmação independente de sua função estrutural.", styles["SmallPA"]))
-
-    def add_section(title: str, content: Any):
-        paragraph = Paragraph(_pdf_text(content), styles["BodyPA"])
-        story.append(KeepTogether([Paragraph(escape(title), styles["SectionPA"]), paragraph]))
-
-    add_section("Identificação visual do elemento", result.get("identificacao_visual_elemento"))
-    if result.get("explicacao_simples"):
-        add_section("Em palavras simples", result.get("explicacao_simples"))
-    add_section("Manifestação observada", result.get("manifestacao_observada"))
-    add_section("Evidências visuais observáveis — síntese", result.get("caracteristicas_visuais", []))
-
-    per_photo = result.get("observacoes_por_fotografia", [])
-    if per_photo:
-        story.append(Paragraph("Observações individualizadas por fotografia", styles["SectionPA"]))
-        for item in per_photo:
-            photo_title = f"Fotografia {item.get('numero_fotografia', '?')}: {item.get('arquivo', 'Arquivo não identificado')}"
-            photo_content = [
-                Paragraph(f"<b>{escape(str(photo_title))}</b>", styles["SmallPA"]),
-                Paragraph(f"<b>Manifestação observada:</b> {escape(str(item.get('manifestacao_observada', 'Não individualizada.')))}", styles["SmallPA"]),
-            ]
-            for label, key in (("Evidências", "evidencias_visuais"), ("Incertezas", "incertezas")):
-                values = as_list(item.get(key, []))
-                if values:
-                    photo_content.append(Paragraph(f"<b>{label}:</b> " + _pdf_text(values), styles["SmallPA"]))
-            story.append(KeepTogether(photo_content))
-
-    hypotheses = result.get("hipoteses_diagnosticas", [])
-    if hypotheses:
-        story.append(Paragraph("Hipóteses diagnósticas", styles["SectionPA"]))
-        for idx, hypothesis in enumerate(hypotheses, 1):
-            text = (
-                f"<b>Hipótese {idx}: {escape(str(hypothesis.get('hipotese', 'Não informada')))}</b> "
-                f"(confiança qualitativa: {escape(str(hypothesis.get('confianca_qualitativa', 'Não informada')))})<br/>"
-                f"{escape(str(hypothesis.get('justificativa', 'Justificativa não informada.')))}"
-            )
-            story.append(KeepTogether([Paragraph(text, styles["BodyPA"])]))
-
-    priority = display_value(result.get("prioridade_investigacao"))
-    add_section("Prioridade de investigação", f"{priority} — {display_value(result.get('justificativa_prioridade'))}")
-    add_section("Sinais de alerta", result.get("sinais_alerta", []))
-
-    # O conteúdo flui continuamente para evitar página quase vazia criada por quebra forçada.
-    add_section("Investigações recomendadas", result.get("investigacoes_recomendadas", []))
-    add_section("Perguntas complementares", result.get("perguntas_complementares", []))
-    add_section("Informações não confirmadas", result.get("informacoes_nao_confirmadas", []))
-    add_section("Limitações da análise", result.get("limitacoes_analise", []))
-    add_section("Conclusão preliminar", result.get("conclusao_preliminar"))
-
-    selected_topics = get_knowledge_entries_by_id(record.get("knowledge_item_ids", []))
-    all_context_ids = record.get("knowledge_context_item_ids", knowledge_entry_ids(all_knowledge_entries()))
-    story.append(Paragraph("Temas técnicos indicados como pertinentes pelo modelo", styles["SectionPA"]))
-    story.append(Paragraph(
-        f"O modelo recebeu resumos de {len(all_context_ids)} temas da base local e indicou os temas abaixo como pertinentes. "
-        "Essa seleção é uma inferência do modelo, não um classificador validado nem prova de leitura do documento integral.",
-        styles["SmallPA"],
-    ))
-    for topic in selected_topics:
-        story.append(Paragraph(f"• {escape(topic['title'])}", styles["ReferencePA"]))
-    if not record.get("knowledge_item_ids"):
-        story.append(Paragraph("Nenhum tema específico foi indicado pelo modelo; foi mantido apenas o contexto geral de inspeção.", styles["ReferencePA"]))
-
-    selected_sources = get_source_metadata(record.get("knowledge_source_ids", []))
-    if selected_sources:
-        story.append(Paragraph("Fontes associadas aos temas indicados", styles["SectionPA"]))
-        story.append(Paragraph(
-            "As fontes abaixo estão associadas editorialmente aos resumos dos temas selecionados. Isso não significa que o modelo tenha consultado o documento integral nem que a fonte confirme o diagnóstico. Confira status, escopo e documento original antes de citar academicamente.",
-            styles["SmallPA"],
-        ))
-        for source_id, source in selected_sources:
-            line = (
-                f"<b>[{escape(source_id)}]</b> {escape(source['citation'])}<br/>"
-                f"<i>Status/escopo:</i> {escape(source['status'])} "
-                f"<link href=\"{escape(source['url'])}\" color=\"#17624F\">Abrir fonte</link>"
-            )
-            story.append(Paragraph(line, styles["ReferencePA"]))
-
-    indicated_ids = [sid for sid in result.get("fontes_tecnicas_indicadas", []) if sid in TECHNICAL_SOURCES]
-    if indicated_ids:
-        indicated_names = ", ".join(indicated_ids)
-        story.append(Paragraph(f"<b>IDs de fontes indicados pelo modelo como pertinentes:</b> {escape(indicated_names)}", styles["ReferencePA"]))
-        story.append(Paragraph("Indicação automática do modelo, não rastreamento auditável de leitura ou citação. A pertinência deve ser conferida no documento original.", styles["SmallPA"]))
-
-    followup_answers = record.get("followup_answers", {})
-    if followup_answers:
-        story.append(Paragraph("Respostas complementares do usuário", styles["SectionPA"]))
-        for question, answer in followup_answers.items():
-            story.append(Paragraph(f"<b>{escape(str(question))}</b><br/>{escape(str(answer))}", styles["BodyPA"]))
-
-    notice = (
-        "<b>AVISO TÉCNICO:</b> Este documento contém análise automatizada e preliminar baseada nas "
-        "informações e imagens fornecidas. Não constitui laudo, perícia, inspeção presencial, avaliação "
-        "de segurança ou projeto de recuperação. As hipóteses precisam ser verificadas por profissional "
-        "legalmente habilitado, com inspeção e ensaios pertinentes."
-    )
-    note = (
-        f"Gerado/atualizado em {escape(report_updated_at)} (horário de Fortaleza, UTC−3) pelo {APP_NAME} v{APP_VERSION}. "
-        f"Modelo: {escape(str(record.get('model_name', PRIMARY_MODEL)))}. SDK google-genai: {escape(SDK_VERSION)}."
-    )
-
+    result = record.get("result", {}) or {}
+    details = record.get("details", {}) or {}
+    report_time = display_value(record.get("last_updated_at") or record.get("created_at"))
+    model = display_value(record.get("model_name", PRIMARY_MODEL))
+    story: list[Any] = []
     photos = record.get("photos") or []
     prepared_photos = []
     for filename, image_data in photos:
         try:
-            image = Image.open(io.BytesIO(image_data)).convert("RGB")
-            image.thumbnail((1000, 1000))
+            im = Image.open(io.BytesIO(image_data)).convert("RGB")
+            im.thumbnail((1100, 900))
             img_buffer = io.BytesIO()
-            image.save(img_buffer, format="JPEG", quality=78, optimize=True)
+            im.save(img_buffer, format="JPEG", quality=82, optimize=True)
             img_buffer.seek(0)
-            prepared_photos.append((str(filename), image.width, image.height, img_buffer))
+            prepared_photos.append((im.width, im.height, img_buffer))
         except Exception:
             continue
 
-    if prepared_photos:
-        story.append(Paragraph("Fotografias fornecidas", styles["SectionPA"]))
-        if len(prepared_photos) == 1:
-            filename, pixel_w, pixel_h, image_buffer = prepared_photos[0]
-            max_w, max_h = 5.7 * cm, 6.1 * cm
-            scale = min(max_w / max(pixel_w, 1), max_h / max(pixel_h, 1))
-            photo = RLImage(image_buffer, width=pixel_w * scale, height=pixel_h * scale)
-            notice_style = ParagraphStyle("NoticeCompactPA", parent=styles["NoticePA"], fontSize=6.7, leading=8.0)
-            right = [Paragraph(notice, notice_style), Spacer(1, 5), Paragraph(note, styles["SmallPA"])]
-            block = Table(
-                [[photo, right]], colWidths=[6.4 * cm, 10.0 * cm], hAlign="LEFT"
-            )
-            block.setStyle(TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("BOX", (0, 0), (-1, -1), 0.45, colors.HexColor("#D8E2DC")),
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFCFB")),
-                ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-                ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-            ]))
-            story.append(Paragraph(escape(filename), styles["SmallPA"]))
-            story.append(block)
-        else:
-            gallery_rows = []
-            for index in range(0, len(prepared_photos), 2):
-                row = []
-                for filename, pixel_w, pixel_h, image_buffer in prepared_photos[index:index + 2]:
-                    max_w, max_h = 7.3 * cm, 4.6 * cm
-                    scale = min(max_w / max(pixel_w, 1), max_h / max(pixel_h, 1))
-                    photo = RLImage(image_buffer, width=pixel_w * scale, height=pixel_h * scale)
-                    row.append([Paragraph(escape(filename), styles["SmallPA"]), photo])
-                if len(row) == 1:
-                    row.append("")
-                gallery = Table([row], colWidths=[8.2 * cm, 8.2 * cm], hAlign="LEFT")
-                gallery.setStyle(TableStyle([
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-                    ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-                ]))
-                story.append(gallery)
-            story.append(Paragraph(notice, styles["NoticePA"]))
-            story.append(Paragraph(note, styles["SmallPA"]))
+    # Cabeçalho visual; quando há uma foto, ela aparece em miniatura ao lado da identidade.
+    brand_left = Table([[Paragraph("PatologiaIA", styles["PA_Title"])], [Paragraph("RELATÓRIO DE ANÁLISE PRELIMINAR", styles["PA_Subtitle"])]], colWidths=[12.8*cm])
+    brand_left.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,-1), green), ("LEFTPADDING", (0,0), (-1,-1), 14),
+        ("RIGHTPADDING", (0,0), (-1,-1), 5), ("TOPPADDING", (0,0), (-1,0), 12),
+        ("BOTTOMPADDING", (0,0), (-1,0), 1), ("TOPPADDING", (0,1), (-1,1), 0),
+        ("BOTTOMPADDING", (0,1), (-1,1), 12),
+    ]))
+    if len(prepared_photos) == 1:
+        w, h, image_buffer = prepared_photos[0]
+        scale = min(4.1*cm/max(w,1), 2.75*cm/max(h,1))
+        header_photo = RLImage(image_buffer, width=w*scale, height=h*scale)
+        brand = Table([[brand_left, header_photo]], colWidths=[12.8*cm, 4.8*cm])
+        brand.setStyle(TableStyle([
+            ("BACKGROUND", (0,0), (-1,-1), green), ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+            ("LEFTPADDING", (1,0), (1,0), 0), ("RIGHTPADDING", (1,0), (1,0), 9),
+            ("TOPPADDING", (1,0), (1,0), 5), ("BOTTOMPADDING", (1,0), (1,0), 5),
+        ]))
     else:
-        story.extend([Spacer(1, 4), Paragraph(notice, styles["NoticePA"]), Paragraph(note, styles["SmallPA"])])
+        brand = Table([[brand_left]], colWidths=[17.6*cm])
+        brand.setStyle(TableStyle([("BACKGROUND", (0,0), (-1,-1), green), ("LEFTPADDING", (0,0), (-1,-1), 0), ("RIGHTPADDING", (0,0), (-1,-1), 0), ("TOPPADDING", (0,0), (-1,-1), 0), ("BOTTOMPADDING", (0,0), (-1,-1), 0)]))
+    story.extend([brand, Spacer(1, 9)])
+
+    meta = [
+        [Paragraph("DATA DA ANÁLISE", styles["PA_Label"]), Paragraph("MODELO DE IA", styles["PA_Label"])],
+        [Paragraph(escape(report_time) + " • Fortaleza (UTC−3)", styles["PA_Body"]), Paragraph(escape(model), styles["PA_Body"])],
+        [Paragraph("EDIFICAÇÃO", styles["PA_Label"]), Paragraph("ELEMENTO INFORMADO", styles["PA_Label"])],
+        [Paragraph(escape(display_value(details.get("Tipo de edificação"))), styles["PA_Body"]), Paragraph(escape(display_value(details.get("Elemento afetado"))), styles["PA_Body"])],
+        [Paragraph("IDADE / MUNICÍPIO", styles["PA_Label"]), Paragraph("AMBIENTE / EVOLUÇÃO", styles["PA_Label"])],
+        [Paragraph(escape(display_value(details.get("Idade da edificação")) + " • " + display_value(details.get("Município/UF"))), styles["PA_Body"]), Paragraph(escape(display_value(details.get("Ambiente")) + " • " + display_value(details.get("Evolução relatada"))), styles["PA_Body"])],
+    ]
+    meta_table = Table(meta, colWidths=[8.8*cm, 8.8*cm])
+    meta_table.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,-1), colors.HexColor("#F7FAF8")),
+        ("BACKGROUND", (0,0), (-1,0), pale), ("BACKGROUND", (0,2), (-1,2), pale), ("BACKGROUND", (0,4), (-1,4), pale),
+        ("BOX", (0,0), (-1,-1), .6, line), ("INNERGRID", (0,0), (-1,-1), .35, line),
+        ("VALIGN", (0,0), (-1,-1), "TOP"), ("LEFTPADDING", (0,0), (-1,-1), 9),
+        ("RIGHTPADDING", (0,0), (-1,-1), 9), ("TOPPADDING", (0,0), (-1,-1), 5),
+        ("BOTTOMPADDING", (0,0), (-1,-1), 4),
+    ]))
+    story.extend([meta_table, Spacer(1, 7)])
+
+    description = display_value(details.get("Descrição do usuário"))
+    if description != "Não informado":
+        story.append(Paragraph("RELATO DO USUÁRIO", styles["PA_Label"]))
+        story.append(Paragraph(escape(description), styles["PA_Body"]))
+
+    def section(title: str, content: Any, *, compact: bool = False):
+        if content in (None, "", []):
+            return
+        story.append(Paragraph(escape(title), styles["PA_Section"]))
+        if isinstance(content, (list, tuple)):
+            for item in content:
+                if str(item).strip():
+                    story.append(Paragraph("• " + escape(str(item)), styles["PA_List"]))
+        else:
+            story.append(Paragraph(escape(str(content)).replace("\n", "<br/>"), styles["PA_Body"]))
+
+    # Diagnóstico e orientação são o núcleo do relatório: aparecem antes dos detalhes técnicos.
+    diagnosis = result.get("diagnostico_principal") or result.get("manifestacao_observada")
+    section("DIAGNÓSTICO PRELIMINAR", diagnosis)
+    simple = result.get("explicacao_simples") or result.get("conclusao_preliminar")
+    section("EM LINGUAGEM SIMPLES", simple)
+    section("POSSÍVEIS CAUSAS", result.get("possiveis_causas", []))
+    section("POSSÍVEIS CONSEQUÊNCIAS", result.get("possiveis_consequencias", []))
+    quality = result.get("qualidade_imagem")
+    if quality and quality != "Não informado pela IA.":
+        section("QUALIDADE DAS FOTOGRAFIAS", quality)
+
+    priority = display_value(result.get("prioridade_investigacao"))
+    justification = display_value(result.get("justificativa_prioridade"))
+    priority_colors = {
+        "Imediata": (colors.HexColor("#FCE9E7"), colors.HexColor("#9D3028")),
+        "Prioritária": (colors.HexColor("#FFF2DF"), colors.HexColor("#8A4B08")),
+        "Programada": (colors.HexColor("#EAF2EE"), green),
+        "Monitoramento": (colors.HexColor("#EAF1F8"), colors.HexColor("#315A83")),
+    }
+    bg, fg = next((v for k,v in priority_colors.items() if k.lower() in priority.lower()), (pale, green))
+    priority_box = Table([[Paragraph("PRIORIDADE DE INVESTIGAÇÃO", styles["PA_Label"])],
+                          [Paragraph(f"<b>{escape(priority)}</b>", ParagraphStyle("PA_Priority", parent=styles["PA_Body"], fontSize=12, leading=15, textColor=fg))],
+                          [Paragraph(escape(justification), styles["PA_Body"])]] , colWidths=[17.6*cm])
+    priority_box.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,-1), bg), ("BOX", (0,0), (-1,-1), .7, fg),
+        ("LEFTPADDING", (0,0), (-1,-1), 10), ("RIGHTPADDING", (0,0), (-1,-1), 10),
+        ("TOPPADDING", (0,0), (-1,-1), 5), ("BOTTOMPADDING", (0,0), (-1,-1), 4),
+    ]))
+    story.extend([Spacer(1, 4), priority_box])
+    story.append(Paragraph("A prioridade expressa a urgência sugerida para investigação; não confirma, por si só, comprometimento estrutural.", styles["PA_Small"]))
+    section("GRAVIDADE VISUAL", result.get("nivel_gravidade"))
+    section("ATENÇÃO À SEGURANÇA", result.get("risco_seguranca"))
+
+    immediate = as_list(result.get("orientacoes_imediatas", []))
+    avoid = as_list(result.get("evitar_fazer", []))
+    if immediate:
+        section("O QUE FAZER AGORA", immediate)
+    if avoid:
+        section("O QUE EVITAR", avoid)
+    professionals = as_list(result.get("profissionais_indicados", []))
+    if professionals:
+        section("QUEM PODE AVALIAR", professionals)
+
+    evidence = result.get("caracteristicas_visuais", [])
+    if evidence:
+        section("EVIDÊNCIAS VISÍVEIS", evidence)
+
+    hypotheses = result.get("hipoteses_diagnosticas", []) or []
+    if hypotheses:
+        story.append(Paragraph("HIPÓTESES A INVESTIGAR", styles["PA_Section"]))
+        for h in hypotheses:
+            name = escape(str(h.get("hipotese", "Hipótese não informada")))
+            confidence = escape(str(h.get("confianca_qualitativa", "Não informada")))
+            rationale = escape(str(h.get("justificativa", "")))
+            story.append(Paragraph(f"<b>{name}</b> <font color='#64736D'>(confiança qualitativa: {confidence})</font><br/>{rationale}", styles["PA_Body"]))
+        story.append(Paragraph("A confiança qualitativa não representa probabilidade estatística nem diagnóstico confirmado.", styles["PA_Small"]))
+
+    actions = as_list(result.get("investigacoes_recomendadas", []))
+    alerts = as_list(result.get("sinais_alerta", []))
+    if actions or alerts:
+        story.append(Paragraph("PRÓXIMOS PASSOS", styles["PA_Section"]))
+        for item in actions:
+            story.append(Paragraph("• " + escape(str(item)), styles["PA_List"]))
+        if alerts:
+            story.append(Paragraph("<b>Procure avaliação mais rápida se observar:</b>", styles["PA_Body"]))
+            for item in alerts:
+                story.append(Paragraph("• " + escape(str(item)), styles["PA_List"]))
+
+    unknowns = as_list(result.get("informacoes_nao_confirmadas", []))
+    limits = as_list(result.get("limitacoes_analise", []))
+    combined_limits = list(dict.fromkeys([str(x) for x in unknowns + limits if str(x).strip()]))
+    section("O QUE NÃO FOI POSSÍVEL CONFIRMAR", combined_limits)
+
+    # Perguntas e respostas só aparecem quando já houve complementação pelo usuário.
+    followup_answers = record.get("followup_answers", {}) or {}
+    if followup_answers:
+        story.append(Paragraph("INFORMAÇÕES COMPLEMENTARES", styles["PA_Section"]))
+        for question, answer in followup_answers.items():
+            story.append(Paragraph(f"<b>{escape(str(question))}</b><br/>{escape(str(answer))}", styles["PA_Body"]))
+
+    # Fotografias: identificação por número, sem expor nomes técnicos/aleatórios dos arquivos.
+    if len(prepared_photos) > 1:
+        story.append(Paragraph("REGISTRO FOTOGRÁFICO", styles["PA_Section"]))
+        story.append(Paragraph("Imagens fornecidas pelo usuário para esta análise.", styles["PA_Small"]))
+        cells = []
+        for idx, (w, h, image_buffer) in enumerate(prepared_photos, 1):
+            max_w, max_h = 7.7*cm, 7.0*cm
+            scale = min(max_w/max(w,1), max_h/max(h,1))
+            photo = RLImage(image_buffer, width=w*scale, height=h*scale)
+            cells.append([photo, Paragraph(f"Fotografia {idx}", styles["PA_Small"])])
+        for i in range(0, len(cells), 2):
+            row = [cells[i], cells[i+1] if i+1 < len(cells) else ""]
+            gallery = Table([row], colWidths=[8.8*cm, 8.8*cm])
+            gallery.setStyle(TableStyle([
+                ("VALIGN", (0,0), (-1,-1), "TOP"), ("BOX", (0,0), (-1,-1), .4, line),
+                ("LEFTPADDING", (0,0), (-1,-1), 6), ("RIGHTPADDING", (0,0), (-1,-1), 6),
+                ("TOPPADDING", (0,0), (-1,-1), 6), ("BOTTOMPADDING", (0,0), (-1,-1), 4),
+            ]))
+            story.append(gallery)
+
+    # Nota técnica compacta; referências detalhadas permanecem na área Base técnica do aplicativo.
+    selected_topics = [t for t in get_knowledge_entries_by_id(record.get("knowledge_item_ids", [])) if t.get("category") != "Método de inspeção"]
+    if selected_topics:
+        topics_text = "; ".join(escape(t["title"]) for t in selected_topics)
+        story.append(Paragraph("<b>Contexto técnico disponibilizado à IA:</b> " + topics_text + ". A seleção não representa validação do diagnóstico.", styles["PA_Small"]))
+
 
     def footer(canvas, _doc):
         canvas.saveState()
-        canvas.setStrokeColor(colors.HexColor("#D8E2DC"))
-        canvas.line(1.55 * cm, 1.1 * cm, A4[0] - 1.55 * cm, 1.1 * cm)
-        canvas.setFont("Helvetica", 6.8)
-        canvas.setFillColor(colors.HexColor("#6B7772"))
-        canvas.drawString(1.55 * cm, 0.72 * cm, "PatologiaIA • Documento de apoio; não substitui avaliação profissional")
-        canvas.drawRightString(A4[0] - 1.55 * cm, 0.72 * cm, f"Página {_doc.page}")
+        canvas.setStrokeColor(line)
+        canvas.setLineWidth(.6)
+        canvas.setFont("Helvetica", 7.2)
+        canvas.setFillColor(muted)
+        canvas.drawString(1.7*cm, 1.28*cm, "Análise preliminar automatizada; não substitui inspeção ou avaliação profissional habilitada.")
+        canvas.line(1.7*cm, 1.12*cm, A4[0]-1.7*cm, 1.12*cm)
+        canvas.setFont("Helvetica", 8)
+        canvas.drawString(1.7*cm, .72*cm, f"PatologiaIA v{APP_VERSION} • Documento de apoio")
+        canvas.drawRightString(A4[0]-1.7*cm, .72*cm, f"Página {_doc.page}")
         canvas.restoreState()
 
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
@@ -1355,20 +1379,26 @@ st.markdown(
     """
     <style>
       @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
-      html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
-      .block-container { padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1180px; }
+      html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; font-size: 18px; }
+      .block-container { padding-top: 1.8rem; padding-bottom: 3rem; max-width: 1320px; }
       h1, h2, h3 { font-family: 'Manrope', sans-serif; letter-spacing: -0.025em; }
       .hero { background: linear-gradient(120deg,#123b34 0%,#1d6656 100%); padding: 1.8rem 2rem; border-radius: 20px; color: #fff; margin-bottom: 1.2rem; }
       .hero h1 { color: #fff; font-size: 2.15rem; margin: 0 0 .35rem 0; }
-      .hero p { color: #e0eee9; font-size: .98rem; margin: 0; max-width: 800px; }
+      .hero p { color: #e0eee9; font-size: 1.08rem; margin: 0; max-width: 800px; }
       .eyebrow { color: #bfe2d4; text-transform: uppercase; letter-spacing: .13em; font-size: .70rem; font-weight: 700; margin-bottom: .55rem; }
       .metric-card { border: 1px solid #e3e9e6; background: #fff; border-radius: 15px; padding: .95rem 1rem; min-height: 92px; }
-      .metric-label { color: #66736e; font-size: .8rem; margin-bottom: .3rem; }
+      .metric-label { color: #66736e; font-size: .92rem; margin-bottom: .3rem; }
       .metric-value { color: #153e35; font-family: 'Manrope',sans-serif; font-size: 1.35rem; font-weight: 800; }
-      .disclaimer { background: #fff8e8; border: 1px solid #f1dfb3; padding: .85rem 1rem; border-radius: 11px; color: #634e1e; font-size: .86rem; }
+      .disclaimer { background: #fff8e8; border: 1px solid #f1dfb3; padding: .95rem 1.1rem; border-radius: 11px; color: #634e1e; font-size: 1rem; line-height: 1.55; }
+      .stMarkdown, .stText, .stAlert, .stExpander { font-size: 1.02rem; }
+      .stCaption, [data-testid="stCaptionContainer"] { font-size: 1rem !important; }
+      [data-testid="stWidgetLabel"] p, [data-testid="stMarkdownContainer"] p { font-size: 1.08rem; line-height: 1.62; }
+      input, textarea, [data-baseweb="select"] { font-size: 1.08rem !important; }
+      button, [data-testid="stDownloadButton"] button { font-size: 1.05rem !important; min-height: 2.9rem; }
+      [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] { font-size: 1rem; line-height: 1.6; }
       [data-testid="stSidebar"] { background: #f5f8f6; }
       .patologiaia-main-nav-label {
-        color: #174b40; font-size: .72rem; font-weight: 800;
+        color: #174b40; font-size: .82rem; font-weight: 800;
         letter-spacing: .10em; text-transform: uppercase;
         margin: .15rem 0 .3rem 0;
       }
@@ -1392,13 +1422,13 @@ st.markdown(
         background: #f5f8f6;
         border-top: 1px solid #dce6e1;
         color: #53645d;
-        font-size: .70rem;
-        line-height: 1.45;
+        font-size: .82rem;
+        line-height: 1.5;
       }
       .patologiaia-sidebar-footer strong {
         display: block;
         color: #174b40;
-        font-size: .78rem;
+        font-size: .88rem;
         margin-bottom: .12rem;
       }
     </style>
@@ -1454,71 +1484,88 @@ def render_result(record: dict[str, Any], api_key: str | None, show_followup: bo
     caption_label = "Análise atualizada" if record.get("last_updated_at") else "Análise realizada"
     st.caption(f"{caption_label} em {display_time} (horário de Fortaleza, UTC−3) • Modelo: {record.get('model_name', PRIMARY_MODEL)}{timing}")
 
+    diagnosis = result.get("diagnostico_principal") or result.get("manifestacao_observada", "Identificação inconclusiva")
+    st.markdown("## Diagnóstico preliminar")
+    st.markdown(f"<div class='metric-card' style='border-left:6px solid #236B59;padding:1.25rem 1.35rem'><div class='metric-label'>PRINCIPAL HIPÓTESE DE IDENTIFICAÇÃO</div><div style='font-size:1.45rem;font-weight:800;color:#174B40;line-height:1.35'>{escape(str(diagnosis))}</div><div style='margin-top:.65rem;font-size:1.04rem;line-height:1.6;color:#26352F'>{escape(str(result.get('explicacao_simples', 'A análise não apresentou explicação em linguagem simples.')))}</div></div>", unsafe_allow_html=True)
+
+    hypotheses = result.get("hipoteses_diagnosticas", []) or []
+    if hypotheses:
+        st.markdown("#### Hipóteses diagnósticas")
+        st.caption("As hipóteses são possibilidades a investigar; confiança qualitativa não é probabilidade estatística.")
+        for idx, hypothesis in enumerate(hypotheses, 1):
+            with st.expander(f"{idx}. {hypothesis.get('hipotese', 'Hipótese não informada')} — confiança {hypothesis.get('confianca_qualitativa', 'Não informada')}", expanded=(idx == 1)):
+                st.write(hypothesis.get("justificativa", "Justificativa não informada."))
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown("**Gravidade visual**")
+        st.info(display_value(result.get("nivel_gravidade")))
+    with c2:
+        st.markdown("**Prioridade de investigação**")
+        if priority == "Imediata": st.error(priority)
+        elif priority == "Prioritária": st.warning(priority)
+        elif priority == "Rotineira": st.success(priority)
+        else: st.info(priority)
+    with c3:
+        st.markdown("**Atenção à segurança**")
+        st.warning(display_value(result.get("risco_seguranca")))
+    st.caption("Gravidade visual, urgência de investigação e risco à segurança são conceitos diferentes. Fotografias não permitem confirmar estabilidade ou capacidade resistente.")
+    st.write(display_value(result.get("justificativa_prioridade")))
+
+    st.markdown("## O que fazer agora")
+    actions = result.get("orientacoes_imediatas", [])
+    if actions:
+        render_list(actions)
+    else:
+        st.info("A IA não conseguiu formular orientações específicas com segurança. Procure avaliação profissional e evite intervenções por conta própria.")
+    avoid = result.get("evitar_fazer", [])
+    if avoid:
+        st.markdown("#### O que evitar")
+        render_list(avoid)
+    professionals = result.get("profissionais_indicados", [])
+    if professionals:
+        st.markdown("#### Quem pode avaliar")
+        render_list(professionals)
+
+    with st.expander("Qualidade das fotografias e evidências", expanded=False):
+        st.write(display_value(result.get("qualidade_imagem")))
+        st.markdown("**Evidências visuais observáveis**")
+        render_list(result.get("caracteristicas_visuais", []))
+        st.markdown("**Identificação visual do elemento**")
+        st.write(display_value(result.get("identificacao_visual_elemento")))
+        st.markdown("**Observações por fotografia**")
+        for item in result.get("observacoes_por_fotografia", []):
+            st.markdown(f"**Fotografia {item.get('numero_fotografia', '?')}**")
+            st.write(item.get("manifestacao_observada", "Não individualizada."))
+            render_list(item.get("evidencias_visuais", []))
+            if item.get("incertezas"):
+                st.caption("Incertezas: " + "; ".join(item.get("incertezas", [])))
+
+    with st.expander("Possíveis causas e consequências", expanded=False):
+        st.markdown("**Possíveis causas**")
+        render_list(result.get("possiveis_causas", []))
+        st.markdown("**Possíveis consequências**")
+        render_list(result.get("possiveis_consequencias", []))
+
+    with st.expander("Investigação complementar e informações pendentes", expanded=False):
+        st.markdown("**O que um profissional poderá investigar**")
+        render_list(result.get("investigacoes_recomendadas", []))
+        st.markdown("**Perguntas complementares**")
+        render_list(result.get("perguntas_complementares", []))
+        st.markdown("**O que não foi possível confirmar**")
+        render_list(result.get("informacoes_nao_confirmadas", []))
+        st.markdown("**Sinais que exigem atenção**")
+        render_list(result.get("sinais_alerta", []))
+
     with st.expander("Informações fornecidas pelo usuário", expanded=False):
         for key in ["Tipo de edificação", "Idade da edificação", "Município/UF", "Elemento afetado", "Ambiente", "Evolução relatada", "Descrição do usuário"]:
             label = "Elemento afetado (informado pelo usuário)" if key == "Elemento afetado" else key
             st.markdown(f"- **{label}:** {display_value(record.get('details', {}).get(key))}")
         st.caption("Estes dados são relatos preenchidos pelo usuário; não foram verificados de forma independente pela IA.")
 
-    if result.get("explicacao_simples"):
-        st.markdown("#### Em palavras simples")
-        st.info(result.get("explicacao_simples"))
-
-    st.markdown("#### Identificação visual do elemento")
-    st.write(display_value(result.get("identificacao_visual_elemento")))
-    st.caption("A identificação visual é independente da opção selecionada pelo usuário e não confirma, por si só, a função estrutural.")
-    st.markdown(f"**Manifestação observada:** {display_value(result.get('manifestacao_observada'))}")
-
-    per_photo = result.get("observacoes_por_fotografia", [])
-    if per_photo:
-        st.markdown("#### Observações por fotografia")
-        for item in per_photo:
-            title = f"Fotografia {item.get('numero_fotografia', '?')} — {item.get('arquivo', 'Arquivo não identificado')}"
-            with st.expander(title, expanded=(len(per_photo) == 1)):
-                st.write(item.get("manifestacao_observada", "Não individualizada."))
-                if item.get("evidencias_visuais"):
-                    st.markdown("**Evidências observáveis nesta fotografia**")
-                    render_list(item.get("evidencias_visuais"))
-                if item.get("incertezas"):
-                    st.markdown("**Incertezas desta fotografia**")
-                    render_list(item.get("incertezas"))
-
-    label = f"Prioridade de investigação: {priority}"
-    color_key = priority_map.get(priority, ("secondary", priority))[0]
-    if color_key == "error":
-        st.error(label)
-    elif color_key == "warning":
-        st.warning(label)
-    elif color_key == "success":
-        st.success(label)
-    else:
-        st.info(label)
-    st.write(display_value(result.get("justificativa_prioridade")))
-    st.caption("A prioridade indica a urgência sugerida para investigação profissional. Não é uma classificação de segurança estrutural.")
-
-    left, right = st.columns(2)
-    with left:
-        st.markdown("#### Evidências visuais observáveis")
-        render_list(result.get("caracteristicas_visuais", []))
-        st.markdown("#### Sinais de alerta")
-        render_list(result.get("sinais_alerta", []))
-        st.markdown("#### Hipóteses diagnósticas")
-        st.caption("Confiança qualitativa não é probabilidade estatística validada.")
-        for idx, hypothesis in enumerate(result.get("hipoteses_diagnosticas", []), 1):
-            with st.expander(f"Hipótese {idx}: {hypothesis.get('hipotese', 'Não informada')} — confiança {hypothesis.get('confianca_qualitativa', 'Não informada')}"):
-                st.write(hypothesis.get("justificativa", "Justificativa não informada."))
-    with right:
-        st.markdown("#### Investigações recomendadas")
-        render_list(result.get("investigacoes_recomendadas", []))
-        st.markdown("#### Perguntas complementares")
-        render_list(result.get("perguntas_complementares", []))
-        st.markdown("#### Informações não confirmadas")
-        render_list(result.get("informacoes_nao_confirmadas", []))
-
-    st.markdown("#### Conclusão preliminar")
-    st.write(result.get("conclusao_preliminar", "Não foi apresentada conclusão."))
     with st.expander("Limitações desta análise"):
         render_list(result.get("limitacoes_analise", []))
+        st.write("A PatologiaIA realiza uma análise preliminar por imagens e relatos. Não substitui inspeção presencial, ensaios, laudo ou avaliação de profissional habilitado.")
 
     selected_topics = get_knowledge_entries_by_id(record.get("knowledge_item_ids", []))
     with st.expander("Temas técnicos indicados como pertinentes", expanded=False):
