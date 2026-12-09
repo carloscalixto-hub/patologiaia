@@ -33,7 +33,7 @@ from reportlab.platypus import (
 )
 
 APP_NAME = "PatologiaIA"
-APP_VERSION = "0.8.4"
+APP_VERSION = "0.8.5"
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
 FALLBACK_MODEL = "gemini-3.8-flash"
 MODEL_POLICY_NOTE = "Modelos multimodais estáveis; disponibilidade, cotas e modalidade gratuita dependem do projeto e podem mudar."
@@ -1643,13 +1643,15 @@ def render_result(record: dict[str, Any], api_key: str | None, show_followup: bo
         st.download_button(
             "📄 Baixar relatório em PDF", data=pdf_data,
             file_name=f"PatologiaIA_relatorio_{record['id']}.pdf",
-            mime="application/pdf", width="stretch", key=f"pdf_{record['id']}"
+            mime="application/pdf", width="stretch", key=f"pdf_{record['id']}",
+            on_click="ignore"
         )
     with c2:
         st.download_button(
             "⬇️ Exportar dados em JSON", data=json_data,
             file_name=f"PatologiaIA_dados_{record['id']}.json",
-            mime="application/json", width="stretch", key=f"json_{record['id']}"
+            mime="application/json", width="stretch", key=f"json_{record['id']}",
+            on_click="ignore"
         )
 
     if record.get("followup_answers"):
@@ -1948,13 +1950,24 @@ elif page == "Nova avaliação":
                     "knowledge_selection_method": selection_method,
                 }
                 st.session_state.analyses.insert(0, record)
+                # Mantém a análise selecionada para reapresentá-la após reruns do Streamlit.
+                st.session_state.active_analysis_id = record["id"]
                 st.success("Análise concluída. Confira as evidências, hipóteses e limitações.")
                 if model_used == FALLBACK_MODEL:
                     st.info(f"O modelo principal estava temporariamente indisponível. A análise foi concluída pelo modelo alternativo: {FALLBACK_MODEL}.")
-                render_result(record, api_key)
             except Exception as exc:
                 st.error(friendly_api_error(exc))
                 st.caption("Nenhum resultado foi inventado ou apresentado como substituto da análise. Confira a chave, os limites da API e os registros do Streamlit se o erro persistir.")
+
+    # Reapresenta o resultado salvo sempre que a página for executada novamente.
+    # Assim, baixar/abrir o PDF ou exportar o JSON não exige uma nova chamada ao Gemini.
+    active_analysis_id = st.session_state.get("active_analysis_id")
+    active_record = next(
+        (item for item in st.session_state.analyses if item.get("id") == active_analysis_id),
+        None,
+    )
+    if active_record:
+        render_result(active_record, api_key)
 
 elif page == "Histórico":
     render_hero("Histórico de avaliações", "Consulte análises desta sessão, complemente respostas e baixe novamente os relatórios.", "REGISTROS DA SESSÃO")
